@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>appa: bulut yedekleme</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#D4F25C}a:hover{color:#E4FA8C}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; padding: 56px 20px 24px; background: #0C0C0F; color: #F3F0EA; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px; overflow: hidden;">
+  <span style="position: absolute; top: 14px; left: 16px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; padding: 5px 10px; border-radius: 999px; background: #1D1D24; color: #A9A6B2;">PLANLANDI · AŞAMA 1</span>
+
+  <a href="Settings.dc.html" style="align-self: flex-start; min-height: 44px; display: flex; align-items: center; gap: 4px; color: #A9A6B2; font-size: 15px; text-decoration: none;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>Ayarlar</a>
+  <h1 style="margin: 0; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-size: 30px; font-weight: 700; letter-spacing: -0.02em;">Bulut yedekleme</h1>
+
+  <section style="background: #15151A; border: 1px solid #22222A; border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 14px;">
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <span style="flex: none; width: 44px; height: 44px; border-radius: 14px; background: #1D1D24; display: flex; align-items: center; justify-content: center;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6FE3C1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.5 12.5 3.5 3.5 0 0 0 6 19z"></path></svg></span>
+      <div style="flex: 1;"><p style="margin: 0; font-size: 16px; font-weight: 600;">Senin Supabase projen</p><p style="margin: 2px 0 0; color: #8E8B98; font-size: 13px;">appa-yedek · Frankfurt</p></div>
+      <span style="font-size: 12px; font-weight: 700; color: #6FE3C1;">Bağlı</span>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
+      <div style="background: #1D1D24; border-radius: 14px; padding: 10px 12px;"><p style="margin: 0; font-size: 16px; font-weight: 600;">10:42</p><p style="margin: 2px 0 0; color: #8E8B98; font-size: 12px;">son yedek</p></div>
+      <div style="background: #1D1D24; border-radius: 14px; padding: 10px 12px;"><p style="margin: 0; font-size: 16px; font-weight: 600;">2,1 GB</p><p style="margin: 2px 0 0; color: #8E8B98; font-size: 12px;">toplam</p></div>
+      <div style="background: #1D1D24; border-radius: 14px; padding: 10px 12px;"><p style="margin: 0; font-size: 16px; font-weight: 600;">3</p><p style="margin: 2px 0 0; color: #8E8B98; font-size: 12px;">bekleyen</p></div>
+    </div>
+  </section>
+
+  <section style="background: #15151A; border: 1px solid #22222A; border-radius: 20px; overflow: hidden;">
+    <sc-for list="{{toggles}}" as="t" hint-placeholder-count="4">
+      <div style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 16px; border-top: {{t.border}};">
+        <span style="flex: 1;"><span style="display: block; font-size: 15px;">{{t.label}}</span><span style="display: block; margin-top: 2px; color: #8E8B98; font-size: 12px;">{{t.hint}}</span></span>
+        <span role="switch" aria-checked="{{t.checked}}" aria-label="{{t.label}}" style="flex: none; width: 50px; height: 30px; border-radius: 15px; background: {{t.track}}; position: relative;"><span style="position: absolute; left: {{t.knob}}px; top: 3px; width: 24px; height: 24px; border-radius: 12px; background: {{t.dot}};"></span></span>
+      </div>
+    </sc-for>
+  </section>
+
+  <button type="button" style="margin-top: auto; min-height: 56px; border-radius: 18px; border: 0; background: #D4F25C; color: #0C0C0F; font: 700 16px Inter, system-ui, sans-serif;">Şimdi yedekle</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const t = (label, hint, on, i) => ({ label, hint, checked: on ? 'true' : 'false', track: on ? '#D4F25C' : '#2A2A33', dot: on ? '#0C0C0F' : '#F3F0EA', knob: on ? 23 : 3, border: i === 0 ? '0' : '1px solid #22222A' });
+    return {
+      toggles: [
+        t('Tam metinler', 'Her konuşma bitince', true, 0),
+        t('Ses kayıtları (.ogg)', 'Ham ses, 15 dk parçalar', true, 1),
+        t('Sadece Wi-Fi ile', 'Mobil veriyi harcamaz', true, 2),
+        t('Telefondaki sesi 30 gün sonra sil', 'Bulutta kalır', false, 3)
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>appa: bağlantı durumları</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#D4F25C}a:hover{color:#E4FA8C}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; padding: 56px 20px 24px; background: #0C0C0F; color: #F3F0EA; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px; overflow: hidden;">
+  <span style="position: absolute; top: 14px; left: 16px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; padding: 5px 10px; border-radius: 999px; background: #D4F25C; color: #0C0C0F;">TAMAMLANDI</span>
+
+  <div>
+    <h1 style="margin: 0; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-size: 30px; font-weight: 700; letter-spacing: -0.02em;">Bağlantı durumları</h1>
+    <p style="margin: 6px 0 0; color: #8E8B98; font-size: 14px; line-height: 1.45;">Bugün ekranının üstünde, kolye kartında görünür.</p>
+  </div>
+
+  <sc-for list="{{states}}" as="s" hint-placeholder-count="4">
+    <section style="background: #15151A; border: 1px solid #22222A; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <span style="width: 10px; height: 10px; border-radius: 5px; background: {{s.dot}}; border: 2px solid {{s.ring}}; box-sizing: border-box;"></span>
+        <span style="flex: 1; font-size: 16px; font-weight: 600; color: {{s.color}};">{{s.title}}</span>
+        <span style="color: #8E8B98; font-size: 13px;">{{s.side}}</span>
+      </div>
+      <p style="margin: 0; color: #A9A6B2; font-size: 14px; line-height: 1.45;">{{s.body}}</p>
+      <sc-if value="{{s.hasAction}}" hint-placeholder-val="{{false}}">
+        <button type="button" style="align-self: flex-start; min-height: 40px; border: 0; border-radius: 12px; background: #2A2A33; color: #F3F0EA; font: 600 14px Inter, system-ui, sans-serif; padding: 0 14px;">{{s.action}}</button>
+      </sc-if>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      states: [
+        { title: 'Bağlı, kayıt yapılıyor', side: '%82', color: '#D4F25C', dot: '#D4F25C', ring: '#D4F25C', body: 'Ses canlı olarak telefona geliyor ve 15 dakikalık dosyalara yazılıyor.', hasAction: false },
+        { title: 'Kolye aranıyor', side: '', color: '#F3F0EA', dot: 'transparent', ring: '#D4F25C', body: 'Kolyeyi telefona yaklaştır. Bulduğum ilk Omi kaydedilir.', hasAction: false },
+        { title: 'Yeniden bağlanıyor', side: 'son %79', color: '#F3F0EA', dot: '#8E8B98', ring: '#8E8B98', body: 'Kolye uzakta. Bu sırada kayıt kolyenin kendi hafızasında devam ediyor.', hasAction: false },
+        { title: 'Bluetooth kapalı', side: '', color: '#FF8A80', dot: '#FF8A80', ring: '#FF8A80', body: "Denetim Merkezi'nden Bluetooth'u aç ya da appa'ya izin ver.", hasAction: true, action: "Ayarlar'ı aç" }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

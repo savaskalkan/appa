@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>appa: modeller ve anahtarlar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#D4F25C}a:hover{color:#E4FA8C}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; padding: 56px 20px 24px; background: #0C0C0F; color: #F3F0EA; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px; overflow: hidden;">
+  <span style="position: absolute; top: 14px; left: 16px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; padding: 5px 10px; border-radius: 999px; background: #1D1D24; color: #A9A6B2;">PLANLANDI · AŞAMA 1</span>
+
+  <a href="Settings.dc.html" style="align-self: flex-start; min-height: 44px; display: flex; align-items: center; gap: 4px; color: #A9A6B2; font-size: 15px; text-decoration: none;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>Ayarlar</a>
+  <div>
+    <h1 style="margin: 0; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-size: 30px; font-weight: 700; letter-spacing: -0.02em;">Modeller ve anahtarlar</h1>
+    <p style="margin: 6px 0 0; color: #8E8B98; font-size: 14px;">Anahtarlar yalnızca bu telefonun kasasında (Keychain) durur.</p>
+  </div>
+
+  <sc-for list="{{sections}}" as="s" hint-placeholder-count="3">
+    <section style="background: #15151A; border: 1px solid #22222A; border-radius: 20px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;">
+      <div style="display: flex; justify-content: space-between; align-items: baseline;"><h2 style="margin: 0; font-size: 15px; font-weight: 600;">{{s.title}}</h2><span style="color: #8E8B98; font-size: 12px;">{{s.hint}}</span></div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+        <sc-for list="{{s.options}}" as="o" hint-placeholder-count="3">
+          <button type="button" aria-pressed="{{o.on}}" style="min-height: 36px; border-radius: 999px; border: 1px solid {{o.border}}; background: {{o.bg}}; color: {{o.ink}}; font: 600 13px Inter, system-ui, sans-serif; padding: 0 12px;">{{o.label}}</button>
+        </sc-for>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: #0C0C0F; border: 1px solid #22222A;">
+        <span style="flex: 1; color: #A9A6B2; font-size: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">{{s.key}}</span>
+        <span style="color: {{s.statusColor}}; font-size: 12px; font-weight: 700;">{{s.status}}</span>
+      </div>
+    </section>
+  </sc-for>
+
+  <section style="margin-top: auto; background: #1D1D24; border-radius: 18px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center;">
+    <div><p style="margin: 0; color: #A9A6B2; font-size: 13px;">Bu ayki tahmini harcama</p><p style="margin: 2px 0 0; font-size: 20px; font-weight: 700;">12,40 $</p></div>
+    <span style="color: #8E8B98; font-size: 12px; text-align: right;">kendi hesaplarından<br>faturalanır</span>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const opt = (label, on) => ({ label, on: on ? 'true' : 'false', bg: on ? '#D4F25C' : 'transparent', ink: on ? '#0C0C0F' : '#F3F0EA', border: on ? '#D4F25C' : '#2A2A33' });
+    return {
+      sections: [
+        { title: 'Yazıya çevirme', hint: 'konuşmacı ayrımı dahil', key: 'dg_••••••3f9a', status: 'Doğrulandı', statusColor: '#6FE3C1',
+          options: [opt('Deepgram', true), opt('OpenAI', false), opt('Telefonda Whisper', false)] },
+        { title: 'Yapay zeka', hint: 'özet, rapor, asistan', key: 'sk-ant-••••••b21c', status: 'Doğrulandı', statusColor: '#6FE3C1',
+          options: [opt('Claude', true), opt('OpenAI', false), opt('Gemini', false)] },
+        { title: 'Sesli cevap', hint: 'asistanın sesi', key: 'Anahtar gerekmiyor', status: 'Bedava', statusColor: '#A9A6B2',
+          options: [opt('iPhone sesi', true), opt('OpenAI', false), opt('ElevenLabs', false)] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

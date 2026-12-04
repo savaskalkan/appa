@@ -1,0 +1,61 @@
+// Checks the pure parts of the evening report: clip picking, averaging, day metrics, the transcript cut,
+// the prompt and the answer clean-up.
+import { DayLine, normalizeReport, pickClips, reportPrompt, speechMetrics, transcriptForReport, weightedMean } from '../src/services/report-core';
+
+const fail = (m: string, v?: unknown) => { console.error('FAIL', m, JSON.stringify(v)); process.exit(1); };
+
+// 20 lines over the day; 3 too short, 1 too long for Azure.
+const lines = Array.from({ length: 20 }, (_, i) => ({ id: i, at: i * 3600_000, durationMs: i < 3 ? 2000 : i === 10 ? 40_000 : 4000 + i * 500 }));
+const clips = pickClips(lines, 6);
+if (clips.length !== 6) fail('six clips', clips);
+if (clips.some((c) => c.durationMs < 4000 || c.durationMs > 28_000)) fail('clip length limits', clips);
+if (clips.some((c, i) => i && c.at <= clips[i - 1].at)) fail('clips in time order', clips);
+if (pickClips(lines.slice(3, 6), 6).length !== 3) fail('few lines all kept');
+if (pickClips(lines, 3, 12_000).some((c) => c.durationMs < 12_000)) fail('minimum length for tone clips');
+
+if (weightedMean([{ value: 80, weight: 1 }, { value: 50, weight: 3 }, { value: null, weight: 9 }]) !== 58) fail('weighted mean');
+if (weightedMean([]) !== null) fail('empty mean');
+
+// A small day: a talk with Kamil (conversation 1) and a TV playing alone (conversation 2).
+const T = new Date(2026, 11, 3, 12, 0).getTime();
+const l = (s: number, e: number, isMe: boolean, who: string, text: string, conversationId = 1): DayLine => ({ at: T + s * 1000, endAt: T + e * 1000, isMe, who, text, conversationId });
+const day: DayLine[] = [
+  l(0, 60, false, 'Kamil', 'Fiyatı iki yüz binin üstünde çıkardım, ne diyorsun bu konuda?'),
+  l(61, 64, true, 'SEN', 'Sen nasıl dersen kanka.'),
+  l(65, 70, false, 'Kamil', 'Sen bilirsin değil kardeşim, net ol.'),
+  l(71, 80, true, 'SEN', 'Yani şey, bilemedim ya. Siktir et, yarın bakarız?'),
+  l(81, 82, true, 'SEN', 'Tamam.'),
+  l(100, 400, false, 'Diğer', 'Haberlerde bugün ekonomi gündemi vardı ve uzun uzun anlatıldı.', 2),
+];
+const m = speechMetrics(day);
+if (m.myWords !== 13 || m.questions !== 1 || m.profanity !== 1) fail('words, questions, profanity', m);
+if (m.shortLinePct !== 33 || m.medianLineWords !== 4) fail('line lengths', m);
+if (!m.slang.some(([w]) => w === 'kanka') || !m.hedges.some(([w]) => w === 'bilemedim')) fail('slang and hedges', m);
+if (m.partners.length !== 1 || m.partners[0][0] !== 'Kamil') fail('TV not counted as a partner', m.partners);
+const tr = transcriptForReport(day);
+if (tr.total !== 1 || tr.text.includes('Haberlerde') || !tr.text.includes('Kamil: Sen bilirsin değil kardeşim')) fail('transcript keeps my conversations only', tr);
+if (transcriptForReport(day, 10).kept !== 0) fail('budget respected');
+
+const prompt = reportPrompt({
+  dayLabel: 'Perşembe 3 Aralık', metrics: m, wordsPerMinute: 157, avgPauseSec: 0.6, clarity: 88, interruptions: 3,
+  afat: [{ name: 'Gıybet', text: 'Ahmet zaten hep geç kalır.', note: 'Orada olmayan biri hakkında' }],
+  weakWords: ['şöyle'], tasks: [{ text: 'Yani demeden konuş', done: true }], taskRoom: 2, transcript: tr,
+  diction: { clips: 4, seconds: 61, accuracy: 82, fluency: 76, overall: 79, lowWords: ['şöyle'], intonation: 6, stress: 7, pace: 5, coach: 'Hızlı.', errors: [],
+    tone: [{ at: '20:18', emotion: 'kararlı', tension: 4, warmth: 5, energy: 6, note: 'Doğal ve coşkulu.' }] },
+});
+for (const part of ['157 kelime/dk', 'doğruluk 82', 'Gıybet', 'Yani demeden konuş (tamamlandı işaretlendi)', 'YENİ GÖREV HAKKI: en fazla 2', '20:18 ses tonu: kararlı', 'küfür: 1', 'Kamil: Sen bilirsin']) {
+  if (!prompt.includes(part)) fail(`prompt has "${part}"`, prompt);
+}
+
+const r = normalizeReport({
+  summary: ' Özet ', followUp: '',
+  strengths: [{ trait: 'Meraklı', quote: 'Tülüşgil kim?' }, { trait: ' ', quote: '' }],
+  areas: [{ key: 'communication', score: 14, verdict: 'Net değil', issues: [{ quote: 'Sen nasıl dersen kanka.', why: 'Karar vermiyor', better: 'Ben X derim çünkü…' }, { quote: '', why: '', better: '' }], advice: ['1', '2', '3', '4'] }],
+  tasks: ['t1', 't2', 't3', 't4', 't5', 't6'],
+});
+if (r.areas.map((a) => a.key).join() !== 'style,richness,diction,communication,emotion,afat') fail('six areas in order', r.areas);
+const c = r.areas[3];
+if (c.score !== 10 || r.areas[0].score !== 0 || r.areas[0].verdict !== 'Veri yetersiz.') fail('scores clamped / missing area', r.areas);
+if (c.issues.length !== 1 || c.advice.length !== 3) fail('issues and advice cleaned', c);
+if (r.strengths?.length !== 1 || r.tasks.length !== 5 || r.summary !== 'Özet') fail('strengths, tasks, summary', r);
+console.log('report ok:', clips.map((x) => x.id).join(','), `| ${m.myWords} words, partners ${m.partners.map(([w]) => w).join(',')}`);

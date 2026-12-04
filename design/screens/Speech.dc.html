@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>appa: konuşma tarzın</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#D4F25C}a:hover{color:#E4FA8C}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; padding: 56px 20px 24px; background: #0C0C0F; color: #F3F0EA; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px; overflow: hidden;">
+  <span style="position: absolute; top: 14px; left: 16px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; padding: 5px 10px; border-radius: 999px; background: #1D1D24; color: #A9A6B2;">PLANLANDI · AŞAMA 4</span>
+
+  <a href="Insights.dc.html" style="align-self: flex-start; min-height: 44px; display: flex; align-items: center; gap: 4px; color: #A9A6B2; font-size: 15px; text-decoration: none;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>İçgörüler</a>
+  <h1 style="margin: 0; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-size: 32px; font-weight: 700; letter-spacing: -0.02em;">Konuşma tarzın</h1>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
+    <section style="background: #15151A; border: 1px solid #22222A; border-radius: 20px; padding: 14px;">
+      <p style="margin: 0; color: #A9A6B2; font-size: 13px;">Hız</p>
+      <p style="margin: 6px 0 0; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-size: 30px; font-weight: 700;">148</p>
+      <p style="margin: 0; color: #8E8B98; font-size: 12px;">kelime / dakika</p>
+      <div style="margin-top: 10px; height: 6px; border-radius: 3px; background: #2A2A33; position: relative;"><span style="position: absolute; left: 30%; width: 40%; height: 6px; background: #3A4A2A;"></span><span style="position: absolute; left: 58%; top: -3px; width: 4px; height: 12px; border-radius: 2px; background: #D4F25C;"></span></div>
+      <p style="margin: 6px 0 0; color: #8E8B98; font-size: 11px;">rahat aralıkta</p>
+    </section>
+    <section style="background: #15151A; border: 1px solid #22222A; border-radius: 20px; padding: 14px;">
+      <p style="margin: 0; color: #A9A6B2; font-size: 13px;">Netlik</p>
+      <p style="margin: 6px 0 0; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-size: 30px; font-weight: 700;">82<span style="font-size: 16px; color: #8E8B98;">/100</span></p>
+      <p style="margin: 0; color: #8E8B98; font-size: 12px;">artikülasyon</p>
+      <p style="margin: 14px 0 0; color: #D4F25C; font-size: 13px; font-weight: 600;">Geçen haftadan +4</p>
+    </section>
+  </div>
+
+  <section style="background: #15151A; border: 1px solid #22222A; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px;">
+    <div style="display: flex; justify-content: space-between; align-items: baseline;"><h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #A9A6B2;">Dolgu kelimeleri</h2><span style="font-size: 13px; color: #8E8B98;">bu hafta</span></div>
+    <sc-for list="{{fillers}}" as="f" hint-placeholder-count="4">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <span style="width: 56px; font-size: 15px; font-weight: 600;">"{{f.word}}"</span>
+        <span style="flex: 1; height: 10px; border-radius: 5px; background: #1D1D24;"><span style="display: block; width: {{f.w}}%; height: 10px; border-radius: 5px; background: {{f.c}};"></span></span>
+        <span style="width: 36px; text-align: right; color: #A9A6B2; font-size: 13px; font-variant-numeric: tabular-nums;">{{f.n}}</span>
+      </div>
+    </sc-for>
+  </section>
+
+  <section style="background: #15151A; border: 1px solid #22222A; border-radius: 20px; padding: 16px; display: flex; gap: 14px; align-items: center;">
+    <div style="flex: 1;">
+      <h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #A9A6B2;">Duraklamalar</h2>
+      <p style="margin: 6px 0 0; font-size: 15px; line-height: 1.45;">Cümle ortasında ortalama 0,8 sn duruyorsun. Toplantılarda bu süre uzuyor.</p>
+    </div>
+  </section>
+
+  <section style="background: #1D1D24; border-radius: 20px; padding: 16px;">
+    <h2 style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; color: #D4F25C;">BU HAFTANIN DENEMESİ</h2>
+    <p style="margin: 8px 0 0; font-size: 15px; line-height: 1.5;">"Yani" demek yerine bir nefes dur. Cuma akşamı karşılaştırırım.</p>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      fillers: [
+        { word: 'yani', n: 214, w: 100, c: '#D4F25C' },
+        { word: 'şey', n: 131, w: 61, c: '#C9D97A' },
+        { word: 'hani', n: 88, w: 41, c: '#8E9B63' },
+        { word: 'işte', n: 52, w: 24, c: '#5E6648' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

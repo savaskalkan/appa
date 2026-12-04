@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>appa: bugün</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#D4F25C}a:hover{color:#E4FA8C}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; background: #0C0C0F; color: #F3F0EA; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden;">
+  <span style="position: absolute; top: 14px; left: 16px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; padding: 5px 10px; border-radius: 999px; background: #1D1D24; color: #A9A6B2;">PLANLANDI · AŞAMA 1</span>
+
+  <div style="flex: 1; min-height: 0; padding: 56px 20px 0; display: flex; flex-direction: column; gap: 18px;">
+    <header style="display: flex; align-items: flex-end; justify-content: space-between;">
+      <div>
+        <p style="margin: 0; color: #8E8B98; font-size: 14px;">2 Aralık, Salı</p>
+        <h1 style="margin: 2px 0 0; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-size: 36px; font-weight: 700; letter-spacing: -0.02em;">Bugün</h1>
+      </div>
+      <a href="Device.dc.html" style="min-height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 999px; background: #15151A; border: 1px solid #22222A; color: #F3F0EA; font-size: 13px; font-weight: 600; text-decoration: none;"><span style="width: 8px; height: 8px; border-radius: 4px; background: #D4F25C;"></span>Kolye · %82</a>
+    </header>
+
+    <section style="background: #15151A; border: 1px solid #22222A; border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 14px;">
+      <div style="display: flex; align-items: baseline; gap: 8px;">
+        <p style="margin: 0; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-size: 40px; font-weight: 700; letter-spacing: -0.02em;">4 sa 12 dk</p>
+        <p style="margin: 0; color: #8E8B98; font-size: 14px;">konuşma</p>
+      </div>
+      <div style="display: flex; height: 28px; gap: 2px; border-radius: 8px; overflow: hidden; background: #1D1D24;" aria-label="Günün zaman çizelgesi">
+        <sc-for list="{{timeline}}" as="seg" hint-placeholder-count="12">
+          <span style="flex: {{seg.w}}; background: {{seg.c}};"></span>
+        </sc-for>
+      </div>
+      <div style="display: flex; justify-content: space-between; color: #8E8B98; font-size: 11px; font-variant-numeric: tabular-nums;"><span>07</span><span>10</span><span>13</span><span>16</span><span>19</span><span>22</span></div>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
+        <div style="background: #1D1D24; border-radius: 14px; padding: 10px 12px;"><p style="margin: 0; font-size: 17px; font-weight: 600;">14</p><p style="margin: 2px 0 0; color: #8E8B98; font-size: 12px;">konuşma</p></div>
+        <div style="background: #1D1D24; border-radius: 14px; padding: 10px 12px;"><p style="margin: 0; font-size: 17px; font-weight: 600;">6</p><p style="margin: 2px 0 0; color: #8E8B98; font-size: 12px;">kişi</p></div>
+        <div style="background: #1D1D24; border-radius: 14px; padding: 10px 12px;"><p style="margin: 0; font-size: 17px; font-weight: 600; color: #D4F25C;">Yüksek</p><p style="margin: 2px 0 0; color: #8E8B98; font-size: 12px;">enerji</p></div>
+      </div>
+    </section>
+
+    <div style="display: flex; align-items: center; justify-content: space-between;">
+      <h2 style="margin: 0; font-size: 17px; font-weight: 600;">Konuşmalar</h2>
+      <a href="DayTranscript.dc.html" style="font-size: 14px; font-weight: 600; text-decoration: none;">Günün tam metni</a>
+    </div>
+
+    <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px;">
+      <li>
+        <a href="Live.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 18px; background: #D4F25C; color: #0C0C0F; text-decoration: none;">
+          <span style="width: 10px; height: 10px; border-radius: 5px; background: #0C0C0F;"></span>
+          <span style="flex: 1; font-size: 15px; font-weight: 700;">Şimdi konuşuyorsun</span>
+          <span style="font-size: 13px; font-weight: 600;">Sen, Elif · 6 dk</span>
+        </a>
+      </li>
+      <sc-for list="{{conversations}}" as="c" hint-placeholder-count="4">
+        <li>
+          <a href="Conversation.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: #15151A; border: 1px solid #22222A; color: #F3F0EA; text-decoration: none;">
+            <span style="width: 44px; color: #8E8B98; font-size: 13px; font-variant-numeric: tabular-nums;">{{c.time}}</span>
+            <span style="flex: 1; min-width: 0;">
+              <span style="display: block; font-size: 15px; font-weight: 600;">{{c.title}}</span>
+              <span style="display: flex; align-items: center; gap: 6px; margin-top: 3px; color: #8E8B98; font-size: 13px;"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{c.dot}};"></span>{{c.people}}</span>
+            </span>
+            <span style="color: #A9A6B2; font-size: 13px; font-variant-numeric: tabular-nums;">{{c.dur}}</span>
+          </a>
+        </li>
+      </sc-for>
+    </ul>
+  </div>
+
+  <dc-import name="TabBar" active="today" hint-size="390px,84px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const L = '#D4F25C', S = '#7CC8FF', C = '#FF9B7A', P = '#C9A8FF', M = '#6FE3C1', E = '#1D1D24';
+    return {
+      timeline: [
+        { w: 6, c: E }, { w: 3, c: S }, { w: 2, c: E }, { w: 6, c: S }, { w: 3, c: E }, { w: 7, c: C },
+        { w: 4, c: E }, { w: 3, c: P }, { w: 5, c: E }, { w: 4, c: M }, { w: 6, c: E }, { w: 2, c: L }, { w: 9, c: E }
+      ],
+      conversations: [
+        { time: '15:05', title: 'Annemle telefon', people: 'Annem', dot: M, dur: '18 dk' },
+        { time: '12:30', title: 'Öğle yemeği, tatil planı', people: 'Ahmet, Zeynep', dot: C, dur: '55 dk' },
+        { time: '09:12', title: 'Sabah toplantısı', people: 'Elif, Mert', dot: S, dur: '42 dk' },
+        { time: '08:20', title: 'Kahve sırası', people: 'Tanımadığın 1 ses', dot: P, dur: '4 dk' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

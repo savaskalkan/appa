@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>appa: ayarlar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#D4F25C}a:hover{color:#E4FA8C}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; padding: 56px 20px 24px; background: #0C0C0F; color: #F3F0EA; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 14px; overflow: hidden;">
+  <span style="position: absolute; top: 14px; left: 16px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; padding: 5px 10px; border-radius: 999px; background: #1D1D24; color: #A9A6B2;">PLANLANDI · AŞAMA 1</span>
+
+  <a href="Today.dc.html" style="align-self: flex-start; min-height: 44px; display: flex; align-items: center; gap: 4px; color: #A9A6B2; font-size: 15px; text-decoration: none;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>Bugün</a>
+  <h1 style="margin: 0; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-size: 34px; font-weight: 700; letter-spacing: -0.02em;">Ayarlar</h1>
+
+  <sc-for list="{{groups}}" as="g" hint-placeholder-count="4">
+    <section style="display: flex; flex-direction: column; gap: 6px;">
+      <h2 style="margin: 0 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: #8E8B98;">{{g.title}}</h2>
+      <div style="background: #15151A; border: 1px solid #22222A; border-radius: 18px; overflow: hidden;">
+        <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="2">
+          <a href="{{r.href}}" style="display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; border-top: {{r.border}}; color: #F3F0EA; text-decoration: none;">
+            <span style="flex: 1; font-size: 15px;">{{r.label}}</span>
+            <span style="color: #8E8B98; font-size: 14px;">{{r.value}}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5E5B67" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg>
+          </a>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const rows = (list) => list.map((r, i) => ({ ...r, border: i === 0 ? '0' : '1px solid #22222A' }));
+    return {
+      groups: [
+        { title: 'MODELLER', rows: rows([
+          { label: 'Yazıya çevirme', value: 'Deepgram · Türkçe', href: 'Models.dc.html' },
+          { label: 'Yapay zeka', value: 'Claude', href: 'Models.dc.html' },
+          { label: 'Sesli cevap', value: 'iPhone sesi', href: 'Models.dc.html' }
+        ]) },
+        { title: 'VERİ', rows: rows([
+          { label: 'Bulut yedekleme', value: 'Açık · 10:42', href: 'Backup.dc.html' },
+          { label: 'Ham kayıtlar', value: '17 dosya', href: 'Recordings.dc.html' },
+          { label: 'Ham sesi sakla', value: '30 gün', href: 'Backup.dc.html' }
+        ]) },
+        { title: 'KAYIT', rows: rows([
+          { label: 'Konuşma dili', value: 'Türkçe', href: 'Settings.dc.html' },
+          { label: 'Sesim', value: 'Tanıtıldı', href: 'VoiceProfile.dc.html' }
+        ]) },
+        { title: 'CİHAZ', rows: rows([
+          { label: 'Kolye', value: 'Omi 3F2A', href: 'Device.dc.html' }
+        ]) }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

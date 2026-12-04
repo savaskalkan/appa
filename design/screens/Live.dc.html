@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>appa: canlı</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#D4F25C}a:hover{color:#E4FA8C}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; padding: 56px 20px 32px; background: #0C0C0F; color: #F3F0EA; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 18px; overflow: hidden;">
+  <span style="position: absolute; top: 14px; left: 16px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; padding: 5px 10px; border-radius: 999px; background: #1D1D24; color: #A9A6B2;">PLANLANDI · AŞAMA 1</span>
+
+  <header style="display: flex; align-items: center; justify-content: space-between;">
+    <a href="Today.dc.html" style="min-height: 44px; display: flex; align-items: center; gap: 4px; color: #A9A6B2; font-size: 15px; text-decoration: none;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>Bugün</a>
+    <span style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: #D4F25C; letter-spacing: 0.06em;"><span style="width: 8px; height: 8px; border-radius: 4px; background: #D4F25C;"></span>CANLI · 06:14</span>
+  </header>
+
+  <div style="height: 96px; display: flex; align-items: center; justify-content: center; gap: 3px;" aria-hidden="true">
+    <sc-for list="{{bars}}" as="bar" hint-placeholder-count="56">
+      <span style="width: 3px; height: {{bar.h}}px; border-radius: 2px; background: {{bar.c}};"></span>
+    </sc-for>
+  </div>
+
+  <div style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; overflow: hidden;">
+    <sc-for list="{{lines}}" as="line" hint-placeholder-count="5">
+      <div style="display: flex; flex-direction: column; gap: 4px; opacity: {{line.o}};">
+        <span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: {{line.c}};"><span style="width: 6px; height: 6px; border-radius: 3px; background: {{line.c}};"></span>{{line.who}}</span>
+        <p style="margin: 0; font-size: 18px; line-height: 1.45;">{{line.text}}</p>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="display: flex; gap: 10px;">
+    <a href="NameSpeaker.dc.html" style="flex: 1; min-height: 52px; border-radius: 16px; background: #15151A; border: 1px solid #22222A; color: #F3F0EA; font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; text-decoration: none;">Sesi adlandır</a>
+    <button type="button" style="flex: 1; min-height: 52px; border-radius: 16px; border: 1px solid #22222A; background: #15151A; color: #F3F0EA; font: 600 15px Inter, system-ui, sans-serif;">İşaretle</button>
+    <button type="button" aria-label="Kaydı duraklat" style="width: 52px; min-height: 52px; border-radius: 16px; border: 0; background: #F3F0EA; display: flex; align-items: center; justify-content: center; gap: 4px;"><span style="width: 4px; height: 16px; border-radius: 2px; background: #0C0C0F;"></span><span style="width: 4px; height: 16px; border-radius: 2px; background: #0C0C0F;"></span></button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const hs = [8, 12, 20, 34, 52, 70, 58, 40, 26, 18, 30, 48, 66, 80, 62, 44, 30, 20, 14, 10, 16, 28, 46, 60, 74, 88, 70, 52, 36, 24, 16, 12, 20, 32, 50, 64, 54, 38, 26, 18, 12, 10, 14, 22, 36, 48, 40, 28, 18, 12, 8, 6, 6, 6, 6, 6];
+    return {
+      bars: hs.map((h, i) => ({ h, c: i < 50 ? '#D4F25C' : '#2A2A33' })),
+      lines: [
+        { who: 'ELİF', c: '#7CC8FF', o: 0.45, text: 'Sunum cuma sabahı müşteriye gidiyor, değil mi?' },
+        { who: 'SEN', c: '#D4F25C', o: 0.7, text: 'Evet, ama son grafikleri perşembe akşamına kadar bitirmemiz lazım.' },
+        { who: 'ELİF', c: '#7CC8FF', o: 0.85, text: 'Tamam, ben veriyi bugün çekerim. Sen tasarıma bakar mısın?' },
+        { who: 'KONUŞMACI 3', c: '#C9A8FF', o: 1, text: 'Ben de katılabilirim, salıdan sonra boşum.' },
+        { who: 'SEN', c: '#D4F25C', o: 1, text: 'Süper, o zaman perşembe öğleden sonra bir saat ayıralım' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

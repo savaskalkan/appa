@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>appa logo alternatifleri</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#D4F25C}a:hover{color:#E4FA8C}
+</style>
+</helmet>
+<div style="width: 1800px; height: 980px; box-sizing: border-box; padding: 56px 64px; background: #0C0C0F; color: #F3F0EA; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 32px;">
+  <div style="display: flex; align-items: baseline; justify-content: space-between;">
+    <h1 style="margin: 0; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-size: 44px; font-weight: 700; letter-spacing: -0.02em;">Logo alternatifleri</h1>
+    <p style="margin: 0; color: #A9A6B2; font-size: 16px;">GPT ile 6, Leonardo ile 2 konsept. Renkler: mürekkep siyahı, fildişi, limon.</p>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px;">
+    <sc-for list="{{logos}}" as="logo" hint-placeholder-count="8">
+      <figure style="margin: 0; display: flex; flex-direction: column; gap: 12px;">
+        <img src="{{logo.src}}" alt="{{logo.alt}}" style="width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 40px; border: 1px solid #2A2A33;">
+        <figcaption style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+          <span style="font-size: 17px; font-weight: 600;">{{logo.name}}</span>
+          <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 10px; border-radius: 999px; background: {{logo.tagBg}}; color: {{logo.tagInk}};">{{logo.tag}}</span>
+        </figcaption>
+      </figure>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1800,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const pick = { tagBg: '#D4F25C', tagInk: '#0C0C0F' };
+    const gpt = { tagBg: '#1D1D24', tagInk: '#A9A6B2' };
+    return {
+      logos: [
+        { name: 'Yankı a', tag: 'Önerim', src: '/_blob/ebdac2a3c89e69125c1d2c5efa9dcf9c', alt: 'Ses halkalarından oluşan küçük a harfi', ...pick },
+        { name: 'İki ses', tag: 'Önerim', src: '/_blob/6cccdc8e33ac08c3f296bc45652bc73c', alt: 'İki konuşma balonundan oluşan a harfi', ...pick },
+        { name: 'Yazı logosu', tag: 'GPT', src: '/_blob/e503af71923204ec9e961a2d0aaca58f', alt: 'appa yazısı, p harfinin kuyruğu ses çubuğu', ...gpt },
+        { name: 'Dalga döngüsü', tag: 'GPT', src: '/_blob/abfb85188c0d2ba593773e2030bcf871', alt: 'Ses dalgasından a harfine dönen çizgi', ...gpt },
+        { name: 'Çakıl kolye', tag: 'GPT', src: '/_blob/d7c50c2f0e8696d777c90c8f697006fc', alt: 'Halka içinde çakıl taşı biçiminde kolye', ...gpt },
+        { name: 'Kulak sarmalı', tag: 'GPT', src: '/_blob/b2a8b00072510ab2f1cde79cbe89230c', alt: 'Sarmal çizgiyle çizilmiş kulak', ...gpt },
+        { name: 'Küre', tag: 'Leonardo', src: '/_blob/42b49cdea20950ab29da6cdd8fab0f0c', alt: 'Yeşil küre ve ses halkaları', ...gpt },
+        { name: 'Monogram', tag: 'Leonardo', src: '/_blob/42e63bb2763a7eb1236a26c9463e69e0', alt: 'Ortasında nokta olan A harfi', ...gpt }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

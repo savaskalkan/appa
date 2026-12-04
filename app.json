@@ -2,16 +2,24 @@
   "expo": {
     "name": "appa",
     "slug": "appa",
-    "version": "1.0.0",
+    "scheme": "appa",
+    "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": true
+      "bundleIdentifier": "com.savaskalkan.appa",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSBluetoothAlwaysUsageDescription": "appa, kolyedeki cihaza bağlanıp konuşmalarını kaydetmek için Bluetooth kullanır.",
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "appleTeamId": "NS6ZBSM327"
     },
     "android": {
+      "package": "com.savaskalkan.appa",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#050709",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -20,6 +28,30 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": true,
+          "modes": [
+            "central"
+          ],
+          "bluetoothAlwaysPermission": "appa, kolyedeki cihaza bağlanıp konuşmalarını kaydetmek için Bluetooth kullanır.",
+          "neverForLocation": true
+        }
+      ],
+      "expo-audio",
+      "expo-dev-client",
+      "expo-sharing",
+      "expo-asset",
+      "expo-router",
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": false
     }
   }
 }

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>appa: kişi raporu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#D4F25C}a:hover{color:#E4FA8C}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; padding: 56px 20px 24px; background: #0C0C0F; color: #F3F0EA; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 16px; overflow: hidden;">
+  <span style="position: absolute; top: 14px; left: 16px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; padding: 5px 10px; border-radius: 999px; background: #1D1D24; color: #A9A6B2;">PLANLANDI · AŞAMA 3</span>
+
+  <a href="People.dc.html" style="align-self: flex-start; min-height: 44px; display: flex; align-items: center; gap: 4px; color: #A9A6B2; font-size: 15px; text-decoration: none;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>Kişiler</a>
+
+  <div style="display: flex; align-items: center; gap: 14px;">
+    <span style="width: 64px; height: 64px; border-radius: 32px; background: #FF9B7A; color: #0C0C0F; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-size: 28px; font-weight: 700; display: flex; align-items: center; justify-content: center;">M</span>
+    <div>
+      <h1 style="margin: 0; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-size: 32px; font-weight: 700; letter-spacing: -0.02em;">Mert</h1>
+      <p style="margin: 2px 0 0; color: #8E8B98; font-size: 14px;">İş arkadaşı · 6 haftadır tanıyor</p>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
+    <div style="background: #15151A; border: 1px solid #22222A; border-radius: 16px; padding: 12px;"><p style="margin: 0; font-size: 18px; font-weight: 600;">2 sa 05</p><p style="margin: 2px 0 0; color: #8E8B98; font-size: 12px;">bu hafta</p></div>
+    <div style="background: #15151A; border: 1px solid #22222A; border-radius: 16px; padding: 12px;"><p style="margin: 0; font-size: 18px; font-weight: 600;">9</p><p style="margin: 2px 0 0; color: #8E8B98; font-size: 12px;">konuşma</p></div>
+    <div style="background: #15151A; border: 1px solid #22222A; border-radius: 16px; padding: 12px;"><p style="margin: 0; font-size: 18px; font-weight: 600; color: #FF9B7A;">14</p><p style="margin: 2px 0 0; color: #8E8B98; font-size: 12px;">sözünü kesti</p></div>
+  </div>
+
+  <section style="background: #15151A; border: 1px solid #22222A; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+    <h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #A9A6B2;">Konuşma payı</h2>
+    <div style="display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px;"><span style="flex: 38; background: #D4F25C;"></span><span style="flex: 62; background: #FF9B7A;"></span></div>
+    <div style="display: flex; justify-content: space-between; font-size: 13px;"><span style="color: #D4F25C; font-weight: 600;">Sen %38</span><span style="color: #FF9B7A; font-weight: 600;">Mert %62</span></div>
+  </section>
+
+  <section style="background: #15151A; border: 1px solid #22222A; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px;">
+    <div style="display: flex; justify-content: space-between; align-items: baseline;"><h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #A9A6B2;">Gerginlik, son 6 hafta</h2><span style="font-size: 13px; font-weight: 700; color: #FF9B7A;">Artıyor</span></div>
+    <div style="height: 72px; display: flex; align-items: flex-end; gap: 10px;" aria-label="Haftalık gerginlik grafiği">
+      <sc-for list="{{weeks}}" as="w" hint-placeholder-count="6">
+        <span style="flex: 1; height: {{w.h}}px; border-radius: 6px; background: {{w.c}};"></span>
+      </sc-for>
+    </div>
+  </section>
+
+  <section style="background: #1D1D24; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 8px;">
+    <h2 style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; color: #D4F25C;">APPA'NIN NOTU</h2>
+    <p style="margin: 0; font-size: 15px; line-height: 1.55;">Son iki haftada Mert'le konuşurken sözün daha sık kesiliyor ve senin ses tonun yükseliyor. Bu bir yargı değil, dikkat etmen için bir sinyal.</p>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const hs = [18, 22, 20, 34, 52, 66];
+    return { weeks: hs.map((h, i) => ({ h, c: i >= 4 ? '#FF9B7A' : '#2A2A33' })) };
+  }
+}
+</script>
+</body>
+</html>
