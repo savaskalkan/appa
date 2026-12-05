@@ -4,14 +4,14 @@ import { router } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { Back, Button, Card, Empty, Icon, Muted, Row, Screen, Stat, Title, icons } from '../components/ui';
 import { useQuery } from '../db/db';
-import { DAY_MS, PhraseRow, dayStart, myWords, mySpeakingDays, rankedPhrases } from '../db/queries';
+import { DAY_MS, dayStart, myWords, mySpeakingDays, rankedPhrases, sentencesOfDay } from '../db/queries';
 import { setPhraseLearned } from '../db/store';
 import { PhraseKind } from '../services/phrases';
 import { runPipeline } from '../services/pipeline';
 import { secret } from '../services/settings';
 import { colors, fonts, radius } from '../theme';
 
-type Item = PhraseRow & { rank: number; perDay: string };
+type Item = { kind: PhraseKind; norm: string; text: string; english: string | null; casual: string | null; learned: boolean; rank: number; count: string; sub: string };
 
 // "günde 2,4" style rate over the days I spoke at all.
 const rate = (count: number, days: number) => String(Math.round((10 * count) / Math.max(days, 1)) / 10).replace('.', ',');
@@ -30,8 +30,8 @@ function PhraseItem({ item }: { item: Item }) {
           <Row gap={10} style={{ alignItems: 'flex-start' }}>
             <Text style={s.tr}>"{item.text}"</Text>
             <View style={{ alignItems: 'flex-end', marginTop: 3 }}>
-              <Text style={s.count}>{item.count} kez</Text>
-              <Text style={s.perDay}>günde {item.perDay}</Text>
+              <Text style={s.count}>{item.count}</Text>
+              <Text style={s.perDay}>{item.sub}</Text>
             </View>
           </Row>
           {item.english ? (
@@ -70,17 +70,24 @@ function PhraseItem({ item }: { item: Item }) {
 }
 
 export default function Phrases() {
-  const [kind, setKind] = useState<PhraseKind>('sentence');
+  const [mode, setMode] = useState<'day' | 'all'>('day');
+  const [from, setFrom] = useState(dayStart());
   const [hideLearned, setHideLearned] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
-  const rows = useQuery(() => rankedPhrases(kind));
   const hasKey = useQuery(() => !!secret('anthropic'));
   const days = useQuery(mySpeakingDays);
   const today = dayStart();
-  const vocab = useQuery(() => ({ today: myWords(today, today + DAY_MS), yesterday: myWords(today - DAY_MS, today) }));
-
-  const ranked: Item[] = rows.map((r, i) => ({ ...r, rank: i + 1, perDay: rate(r.count, days) }));
+  const vocab = useQuery(() => ({ day: myWords(from, from + DAY_MS), before: myWords(from - DAY_MS, from) }));
+  // "That day": the day's real sentences, most used that day first. "All days": cumulative, with a per-day rate.
+  const ranked: Item[] = useQuery(() =>
+    mode === 'day'
+      ? sentencesOfDay(from).map((r, i) => ({ ...r, rank: i + 1, count: `${r.count} kez`, sub: `toplam ${r.total} · günde ${rate(r.total, days)}` }))
+      : rankedPhrases('sentence', 200).map((r, i) => ({ ...r, rank: i + 1, count: `${r.count} kez`, sub: `günde ${rate(r.count, days)}` })),
+  );
+  const rows = ranked;
+  const isToday = from >= today;
+  const dayName = isToday ? 'bugün' : from === today - DAY_MS ? 'dün' : new Date(from).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
   const data = hideLearned ? ranked.filter((r) => !r.learned) : ranked;
   const pending = rows.filter((r) => !r.english).length;
   const learned = rows.filter((r) => r.learned).length;
@@ -100,25 +107,37 @@ export default function Phrases() {
       <View>
         <Title style={{ fontSize: 30 }}>Kendi cümlelerinle İngilizce</Title>
         <Muted style={{ fontSize: 14, marginTop: 8, lineHeight: 20 }}>
-          En çok kurduğun {kind === 'sentence' ? 'cümleler' : 'kalıplar'}, en çoktan aza.{learned ? ` ${learned} tanesini öğrendin.` : ''}
+          Kurduğun tam cümleler, en çoktan aza. En az dört kelimelik, anlamlı cümleler sayılır.{learned ? ` ${learned} tanesini öğrendin.` : ''}
         </Muted>
       </View>
 
       <Card>
         <Row>
-          <Stat value={vocab.today.distinct.toLocaleString('tr-TR')} label="farklı kelime bugün" color={colors.accent} />
-          <Stat value={vocab.today.total.toLocaleString('tr-TR')} label="kelime bugün" />
-          <Stat value={vocab.yesterday.distinct.toLocaleString('tr-TR')} label="farklı kelime dün" />
+          <Stat value={vocab.day.distinct.toLocaleString('tr-TR')} label={`farklı kelime ${dayName}`} color={colors.accent} />
+          <Stat value={vocab.day.total.toLocaleString('tr-TR')} label={`kelime ${dayName}`} />
+          <Stat value={vocab.before.distinct.toLocaleString('tr-TR')} label="bir önceki gün" />
         </Row>
       </Card>
 
       <View style={s.tabs} accessibilityRole="tablist">
-        {(['sentence', 'expression'] as const).map((k) => (
-          <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} onPress={() => setKind(k)} style={[s.tab, kind === k && s.tabOn]}>
-            <Text style={[s.tabText, kind === k && { color: colors.text }]}>{k === 'sentence' ? 'Cümleler' : 'Kalıplar'}</Text>
+        {(['day', 'all'] as const).map((k) => (
+          <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: mode === k }} onPress={() => setMode(k)} style={[s.tab, mode === k && s.tabOn]}>
+            <Text style={[s.tabText, mode === k && { color: colors.text }]}>{k === 'day' ? 'O gün' : 'Tüm günler'}</Text>
           </Pressable>
         ))}
       </View>
+
+      {mode === 'day' ? (
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Önceki gün" onPress={() => setFrom(from - DAY_MS)} style={s.nav}>
+            <Text style={s.navText}>‹</Text>
+          </Pressable>
+          <Text style={s.dayLabel}>{new Date(from).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Sonraki gün" disabled={isToday} onPress={() => setFrom(from + DAY_MS)} style={s.nav}>
+            <Text style={[s.navText, isToday && { color: colors.lineStrong }]}>›</Text>
+          </Pressable>
+        </Row>
+      ) : null}
 
       {rows.length ? (
         <Pressable
@@ -166,8 +185,8 @@ export default function Phrases() {
             <Empty title="Öğrenmediğin ifade kalmadı" body="Öğrendiklerini yeniden görmek için filtreyi kapat." />
           ) : (
             <Empty
-              title={kind === 'sentence' ? 'Henüz tekrar eden cümlen yok' : 'Henüz tekrar eden kalıbın yok'}
-              body="Kendi sesin yazıya çevrildikçe kurduğun cümleler sayılır. Bir ifadeyi en az iki kez söylediğinde burada İngilizcesiyle birlikte görünür. Bir konuşmada hangi sesin sen olduğunu işaretlemek listeyi düzeltir."
+              title={mode === 'day' ? 'Bu gün cümle yok' : 'Henüz cümlen yok'}
+              body="Kendi sesin yazıya çevrildikçe kurduğun tam cümleler burada İngilizcesiyle birlikte sıralanır."
             />
           )
         }
@@ -180,6 +199,9 @@ export default function Phrases() {
 }
 
 const s = StyleSheet.create({
+  nav: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  navText: { color: colors.text, fontSize: 22, fontFamily: fonts.semi },
+  dayLabel: { color: colors.text, fontFamily: fonts.semi, fontSize: 15 },
   tabs: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 14, backgroundColor: colors.surface },
   tab: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   tabOn: { backgroundColor: colors.lineStrong },

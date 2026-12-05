@@ -1,7 +1,7 @@
 // All reads used by screens. Synchronous, wrapped by useQuery() in components.
 import { db } from './db';
 import { colors } from '../theme';
-import { PhraseKind, RankedPhrase, pruneExpressions, wordStats } from '../services/phrases';
+import { PhraseKind, RankedPhrase, isRealSentence, pruneExpressions, rankSentences, wordStats } from '../services/phrases';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -279,7 +279,24 @@ export function rankedPhrases(kind: PhraseKind, limit = 100): PhraseRow[] {
     [kind, limit * 3],
   );
   const ranked = rows.map((r) => ({ ...r, casual: r.english_casual, learned: !!r.learned }));
-  return (kind === 'expression' ? (pruneExpressions(ranked) as typeof ranked) : ranked).slice(0, limit);
+  return (kind === 'expression' ? (pruneExpressions(ranked) as typeof ranked) : ranked.filter((r) => isRealSentence(r.norm))).slice(0, limit);
+}
+
+// The real sentences I said on one day, most used first, with their all-time count and English.
+export function sentencesOfDay(from: number, limit = 100) {
+  const mine = db.getAllSync<{ text: string }>(
+    'SELECT u.text FROM utterances u JOIN tracks t ON t.id = u.track_id WHERE t.is_me = 1 AND u.start_at >= ? AND u.start_at < ? ORDER BY u.start_at',
+    [from, from + DAY_MS],
+  );
+  return rankSentences(mine.map((m) => m.text))
+    .slice(0, limit)
+    .map((s) => {
+      const p = db.getFirstSync<{ count: number; english: string | null; english_casual: string | null; learned: number }>(
+        "SELECT count, english, english_casual, learned FROM phrases WHERE kind = 'sentence' AND norm = ?",
+        [s.norm],
+      );
+      return { ...s, kind: 'sentence' as PhraseKind, total: p?.count ?? s.count, english: p?.english ?? null, casual: p?.english_casual ?? null, learned: !!p?.learned };
+    });
 }
 
 // Days on which I said anything: the denominator of a phrase's per-day rate.
@@ -301,11 +318,15 @@ export function myWords(from: number, to: number) {
   return wordStats(rows.map((r) => r.text));
 }
 
+// Only real sentences are translated (and shown); fragments and expressions are not worth the tokens.
 export const phrasesToTranslate = (limit = 40) =>
-  db.getAllSync<{ kind: string; norm: string; text: string }>(
-    'SELECT kind, norm, text FROM phrases WHERE english IS NULL AND count >= 2 ORDER BY count DESC LIMIT ?',
-    [limit],
-  );
+  db
+    .getAllSync<{ kind: string; norm: string; text: string }>(
+      "SELECT kind, norm, text FROM phrases WHERE kind = 'sentence' AND english IS NULL ORDER BY count DESC, last_at DESC LIMIT ?",
+      [limit * 5],
+    )
+    .filter((p) => isRealSentence(p.norm))
+    .slice(0, limit);
 
 // ---- Notes and search ----
 

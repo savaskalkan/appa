@@ -1,6 +1,6 @@
 // Checks Deepgram parsing, "me" guessing and phrase extraction on a small realistic sample.
 import { parseDeepgram, guessMe, splitByTurns } from '../src/services/transcript';
-import { extractPhrases, normalize, pruneExpressions, RankedPhrase, wordStats } from '../src/services/phrases';
+import { extractPhrases, isRealSentence, normalize, pruneExpressions, rankSentences, RankedPhrase, wordStats } from '../src/services/phrases';
 
 const fail = (m: string, v?: unknown) => { console.error('FAIL', m, JSON.stringify(v)); process.exit(1); };
 const w = (word: string, start: number, end: number, speaker: number) => ({ word, start, end, speaker });
@@ -52,5 +52,11 @@ const edge = splitByTurns(
   [{ start: 0, end: 1.15, label: 'me' }, { start: 1.15, end: 3, label: 'person:2' }],
 );
 if (edge.utterances.map((u) => u.text).join(' | ') !== 'Sen iyisin değil mi? | Ben iyiyim ya.') fail('sentence edge fixed', edge.utterances.map((u) => u.text));
+
+// Only full, meaningful sentences are learnt.
+if (isRealSentence('ya oğlum ya') || isRealSentence('tamam kanka aynen ya') || isRealSentence('bir saniye')) fail('fragments rejected');
+if (!isRealSentence('bunu yarın bitiririz kanka') || !isRealSentence('bir saniye hemen bakıyorum')) fail('real sentences kept');
+const rs = rankSentences(['Bir saniye, hemen bakıyorum. Ya oğlum ya.', 'Bir saniye hemen bakıyorum!', 'Bunu yarın bitiririz kanka.']);
+if (rs.length !== 2 || rs[0].norm !== 'bir saniye hemen bakıyorum' || rs[0].count !== 2) fail('day sentences ranked', rs);
 
 console.log('phrases ok:', ranked.slice(0, 4).map((p) => `${p.kind}:${p.norm}x${p.count}`).join(' | '));

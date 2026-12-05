@@ -199,7 +199,7 @@ export default function Diction() {
             ))}
           </Row>
         ) : (
-          <Muted style={{ lineHeight: 19 }}>Gün boyu konuşmalarında ve alıştırmalarda net çıkmayan kelimeler burada toplanır; alıştırma metnine eklenir.</Muted>
+          <Muted style={{ lineHeight: 19 }}>Azure'un senin sesinde en az iki kez ve geçtiği yerlerin yarısında düşük puan verdiği kelimeler. Akşam raporlarıyla birikir, alıştırma metnine eklenir.</Muted>
         )}
       </Card>
       <View style={{ gap: 4, marginTop: 8 }}>

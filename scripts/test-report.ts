@@ -1,6 +1,6 @@
 // Checks the pure parts of the evening report: clip picking, averaging, day metrics, the transcript cut,
 // the prompt and the answer clean-up.
-import { DayLine, normalizeReport, pickClips, reportPrompt, speechMetrics, transcriptForReport, weightedMean } from '../src/services/report-core';
+import { DayLine, countWordHabits, normalizeReport, pickClips, reportPrompt, speechMetrics, transcriptForReport, weightedMean } from '../src/services/report-core';
 
 const fail = (m: string, v?: unknown) => { console.error('FAIL', m, JSON.stringify(v)); process.exit(1); };
 
@@ -58,4 +58,7 @@ const c = r.areas[3];
 if (c.score !== 10 || r.areas[0].score !== 0 || r.areas[0].verdict !== 'Veri yetersiz.') fail('scores clamped / missing area', r.areas);
 if (c.issues.length !== 1 || c.advice.length !== 3) fail('issues and advice cleaned', c);
 if (r.strengths?.length !== 1 || r.tasks.length !== 5 || r.summary !== 'Özet') fail('strengths, tasks, summary', r);
+const hc = countWordHabits(['Şey kanka, ya oğlum ya.', 'Siktir et şey.']);
+if (hc.sey !== 2 || hc.kanka !== 1 || hc.ya !== 2 || hc.oglum !== 1 || hc.kufur !== 1 || hc.words !== 8) fail('habit counts', hc);
+
 console.log('report ok:', clips.map((x) => x.id).join(','), `| ${m.myWords} words, partners ${m.partners.map(([w]) => w).join(',')}`);

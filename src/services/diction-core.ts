@@ -70,6 +70,19 @@ export const COACH_FREE_SYSTEM =
   '"ozet": "sesin ve konuşmanın nasıl olduğu, iki somut cümle", "oneriler": ["somut öneri", "..."], "belirsizKelimeler": ["yutulan ya da net çıkmayan kelime", "..."]}. ' +
   'Öneriler en fazla 3, kısa ve uygulanabilir olsun. Emin olmadığın kelimeyi yazma.';
 
+// Azure word score below this counts as a poorly pronounced word.
+export const LOW_WORD_SCORE = 70;
+const FUNCTION_WORDS = new Set([
+  'ama', 'için', 'gibi', 'daha', 'kadar', 'sonra', 'şimdi', 'zaten', 'bunu', 'şunu', 'onun', 'bunlar', 'şöyle', 'böyle', 'öyle',
+  'yani', 'işte', 'hani', 'falan', 'filan', 'tamam', 'evet', 'hayır', 'kanka', 'oğlum', 'aynen', 'vallahi', 'değil', 'bende', 'sende',
+]);
+
+// A word worth practising: a real content word, not a short function word that gets swallowed in fast speech.
+export function isContentWord(word: string): boolean {
+  const w = word.toLocaleLowerCase('tr-TR').replace(/[^\p{L}]/gu, '');
+  return w.length >= 4 && !FUNCTION_WORDS.has(w);
+}
+
 // Classic Turkish diction drills, used when there are no weak words yet or no Claude key.
 export const DRILLS = [
   'Şu köşe yaz köşesi, şu köşe kış köşesi, ortada su şişesi.',

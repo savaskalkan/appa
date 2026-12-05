@@ -99,6 +99,33 @@ const FILLER_WORDS = ['şey', 'yani', 'işte', 'hani', 'falan', 'filan'];
 // Word stems; matched at the start of a word only ("göt" would also hit "götürmek", so it is left out).
 const PROFANITY = ['siktir', 'amına', 'amk', 'orospu', 'piç', 'puşt', 'yavşak', 'ibne', 'şerefsiz'];
 
+// Habits counted every day and charted on the report. Word habits count my own words; fault habits count
+// the day's findings from the faults of the tongue analysis (afat ids).
+export type Habit = { key: string; label: string; words?: string[]; stems?: string[]; afat?: string[] };
+export const HABITS: Habit[] = [
+  { key: 'sey', label: '"şey"', words: ['şey'] },
+  { key: 'yani', label: '"yani"', words: ['yani'] },
+  { key: 'kanka', label: '"kanka"', words: ['kanka'] },
+  { key: 'ya', label: '"ya"', words: ['ya'] },
+  { key: 'abi', label: '"abi"', words: ['abi'] },
+  { key: 'oglum', label: '"oğlum"', words: ['oğlum'] },
+  { key: 'lan', label: '"lan"', words: ['lan'] },
+  { key: 'kufur', label: 'Küfür', stems: PROFANITY },
+  { key: 'gibet', label: 'Gıybet', afat: ['gibet'] },
+  { key: 'igneleme', label: 'İğneleme, alay', afat: ['suhriyye', 'mizah'] },
+];
+
+// Word-habit counts in my lines of one day (fault habits come from the afat table).
+export function countWordHabits(texts: string[]): Record<string, number> {
+  const ws = texts.flatMap(words);
+  const out: Record<string, number> = { words: ws.length };
+  for (const h of HABITS) {
+    if (h.words) out[h.key] = ws.filter((w) => h.words!.includes(w)).length;
+    else if (h.stems) out[h.key] = ws.filter((w) => h.stems!.some((p) => w.startsWith(p))).length;
+  }
+  return out;
+}
+
 export type SpeechMetrics = {
   myMinutes: number;
   othersMinutes: number;

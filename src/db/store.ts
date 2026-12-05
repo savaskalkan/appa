@@ -93,15 +93,7 @@ export function ingestTranscript(recordingId: string, startedAt: number, utteran
         'INSERT INTO utterances (conversation_id, recording_id, track_id, start_at, end_at, text, words, pause_ms, fillers, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [conversationId, recordingId, `${recordingId}:${u.speaker}`, start, end, u.text, u.words, u.pauseMs, JSON.stringify(u.fillers), u.confidence],
       );
-      if (u.speaker === me) {
-        countPhrases(u.text, start);
-        for (const w of u.unclear) {
-          db.runSync(
-            'INSERT INTO word_clarity (word, unclear, last_at) VALUES (?, 1, ?) ON CONFLICT(word) DO UPDATE SET unclear = unclear + 1, last_at = MAX(last_at, excluded.last_at)',
-            [w, start],
-          );
-        }
-      }
+      if (u.speaker === me) countPhrases(u.text, start);
     }
     db.runSync("UPDATE recordings SET status = 'done', error = NULL WHERE id = ?", [recordingId]);
   });

@@ -5,10 +5,10 @@ import { Back, Body, Button, Card, Icon, Label, Muted, Row, Screen, Stat, Title,
 import { ScoreChart } from '../components/score-chart';
 import { useQuery } from '../db/db';
 import { DAY_MS, dayStart, processingStatus } from '../db/queries';
-import { coachTasks, lastReport, report, reportScores } from '../db/reports';
+import { coachTasks, habitTrend, lastReport, missingReportDays, report, reportScores } from '../db/reports';
 import { MAX_COACH_TASKS, toggleNote } from '../db/store';
 import { startDailyReport, useReportJob } from '../services/daily-report';
-import { AREA_KEYS, AREA_TITLE, Area, AreaKey, DictionDay, Strength } from '../services/report-core';
+import { AREA_KEYS, AREA_TITLE, Area, AreaKey, DictionDay, HABITS, Strength } from '../services/report-core';
 import { colors, fonts } from '../theme';
 
 const AREA_COLOR: Record<AreaKey, string> = {
@@ -118,6 +118,40 @@ function AreaCard({ a, diction }: { a: Area; diction: DictionDay | null }) {
   );
 }
 
+// One small bar chart per habit: the day's count, the 14-day average, and the trend (the day itself last).
+function Habits({ day }: { day: number }) {
+  const trend = useQuery(() => habitTrend(14, day));
+  if (!trend.some((d) => d.counts.words)) return null;
+  const spoke = trend.filter((d) => d.counts.words);
+  return (
+    <Card style={{ gap: 14 }}>
+      <Label>ALIŞKANLIKLAR · SON 14 GÜN</Label>
+      {HABITS.map((h) => {
+        const values = trend.map((d) => d.counts[h.key] ?? 0);
+        const max = Math.max(1, ...values);
+        const today = values[values.length - 1];
+        const avg = spoke.reduce((a, d) => a + (d.counts[h.key] ?? 0), 0) / Math.max(1, spoke.length);
+        return (
+          <View key={h.key} style={{ gap: 6 }}>
+            <Row style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <Text style={s.habit}>{h.label}</Text>
+              <Muted style={{ fontSize: 12 }}>
+                <Text style={[s.habitN, today > avg * 1.2 && { color: colors.coral }, today < avg * 0.8 && { color: colors.mint }]}>{today}</Text> bu gün · ort. {avg.toFixed(1)}
+              </Muted>
+            </Row>
+            <View style={s.bars}>
+              {values.map((v, i) => (
+                <View key={i} style={[s.bar, { height: v ? 4 + (28 * v) / max : 2, backgroundColor: i === values.length - 1 ? colors.accent : v ? colors.lineStrong : colors.line }]} />
+              ))}
+            </View>
+          </View>
+        );
+      })}
+      <Muted style={{ fontSize: 12, lineHeight: 17 }}>Sayılar senin sesinden; gıybet ve iğneleme Dilin âfetleri analizinden gelir. Yeşil ortalamanın altı, kırmızı üstü.</Muted>
+    </Card>
+  );
+}
+
 function Tasks() {
   const list = useQuery(coachTasks);
   const open = list.filter((t) => !t.done).length;
@@ -146,6 +180,7 @@ export default function Report() {
   const r = useQuery(() => report(day));
   const scores = useQuery(() => reportScores(10, day));
   const pending = useQuery(() => processingStatus().files);
+  const missed = useQuery(() => missingReportDays(day).length);
   const job = useReportJob();
   const [trend, setTrend] = useState<AreaKey>('communication');
   const step = job?.day === day ? job.step : null;
@@ -185,10 +220,11 @@ export default function Report() {
       ) : !r ? (
         <Card tone="raised" style={{ gap: 12 }}>
           <Body style={{ lineHeight: 22 }}>
-            Günün sonunda bas: o günkü kendi konuşmalarına bakar, üç alanda puan verir, ne hatalı ve eksik olduğunu, ne yapman gerektiğini yazar ve yarın için görev verir.
+            Günün sonunda bas: o günkü konuşmalarını okur, altı alanda puan verir, eksiklerini kendi cümlelerinle gösterip yerine ne diyebileceğini yazar ve görev verir.
           </Body>
           {isToday && pending ? <Muted style={{ lineHeight: 18 }}>{pending} kayıt hâlâ yazıya çevriliyor; bitince rapor daha doğru olur.</Muted> : null}
-          <Button label={isToday ? 'Bugünü değerlendir' : 'Bu günü değerlendir'} onPress={make} />
+          {missed ? <Muted style={{ lineHeight: 18 }}>Raporu çıkmamış {missed} gün daha var; onlar da sırayla üretilecek.</Muted> : null}
+          <Button label={`${isToday ? 'Bugünü' : 'Bu günü'} değerlendir${missed ? ` (+${missed} gün)` : ''}`} onPress={make} />
         </Card>
       ) : null}
       {error ? <Muted style={{ color: colors.coral, lineHeight: 19 }}>{error}</Muted> : null}
@@ -218,6 +254,8 @@ export default function Report() {
 
       {!step ? <Tasks /> : null}
 
+      <Habits day={day} />
+
       <Card>
         <Label>İLERLEME · SON 10 GÜN</Label>
         <Row gap={6} style={{ flexWrap: 'wrap' }}>
@@ -246,6 +284,10 @@ const s = StyleSheet.create({
   quote: { color: colors.text, fontFamily: fonts.displaySemi, fontSize: 15, lineHeight: 21, fontStyle: 'italic' },
   issue: { gap: 4, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: colors.lineStrong },
   toneHead: { color: colors.text, fontFamily: fonts.semi, fontSize: 13 },
+  habit: { color: colors.text, fontFamily: fonts.semi, fontSize: 14 },
+  habitN: { color: colors.text, fontFamily: fonts.display, fontSize: 18 },
+  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 32 },
+  bar: { flex: 1, borderRadius: 2 },
   chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.raised },
   chipText: { color: colors.text2, fontFamily: fonts.semi, fontSize: 12 },
 });

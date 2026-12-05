@@ -1,7 +1,7 @@
 // Evening reports: one per day, plus the day's raw material the report is written from.
 import { db, notify } from './db';
-import { DAY_MS } from './queries';
-import { AREA_KEYS, AreaKey, ClipCandidate, DailyReport, DayLine } from '../services/report-core';
+import { DAY_MS, dayStart } from './queries';
+import { AREA_KEYS, AreaKey, ClipCandidate, DailyReport, DayLine, HABITS, countWordHabits } from '../services/report-core';
 
 export function saveReport(r: DailyReport) {
   db.runSync('INSERT OR REPLACE INTO daily_reports (day, created_at, report) VALUES (?, ?, ?)', [r.day, r.createdAt, JSON.stringify(r)]);
@@ -11,6 +11,17 @@ export function saveReport(r: DailyReport) {
 export function report(day: number): DailyReport | null {
   const row = db.getFirstSync<{ report: string }>('SELECT report FROM daily_reports WHERE day = ?', [day]);
   return row ? (JSON.parse(row.report) as DailyReport) : null;
+}
+
+// Days before `day` (last 30) on which I spoke but no report was made, oldest first.
+export function missingReportDays(day: number): number[] {
+  const rows = db.getAllSync<{ first: number }>(
+    `SELECT MIN(u.start_at) AS first FROM utterances u JOIN tracks t ON t.id = u.track_id
+     WHERE t.is_me = 1 AND u.start_at >= ? AND u.start_at < ? GROUP BY date(u.start_at / 1000, 'unixepoch', 'localtime')`,
+    [day - 30 * DAY_MS, day],
+  );
+  const done = new Set(db.getAllSync<{ day: number }>('SELECT day FROM daily_reports').map((r) => r.day));
+  return rows.map((r) => dayStart(r.first)).filter((d) => !done.has(d)).sort((a, b) => a - b);
 }
 
 export const lastReport = (): DailyReport | null => {
@@ -29,6 +40,26 @@ export function reportScores(days: number, endDay: number) {
     const r = byDay.get(day);
     const scores = Object.fromEntries(AREA_KEYS.map((key) => [key, r?.areas.find((a) => a.key === key)?.score || null])) as Record<AreaKey, number | null>;
     return { day, ...scores, accuracy: r?.diction?.accuracy ?? null };
+  });
+}
+
+// Habit counts per day for the last `days` days ending at `endDay` (oldest first), for the report's charts.
+export function habitTrend(days: number, endDay: number): { day: number; counts: Record<string, number> }[] {
+  const from = endDay - (days - 1) * DAY_MS;
+  const mine = db.getAllSync<{ at: number; text: string }>(
+    `SELECT u.start_at AS at, u.text FROM utterances u JOIN tracks t ON t.id = u.track_id
+     WHERE t.is_me = 1 AND u.start_at >= ? AND u.start_at < ?`,
+    [from, endDay + DAY_MS],
+  );
+  const faults = db.getAllSync<{ at: number; afet: string }>('SELECT at, afet FROM afat WHERE dismissed = 0 AND at >= ? AND at < ?', [from, endDay + DAY_MS]);
+  return Array.from({ length: days }, (_, k) => {
+    const day = from + k * DAY_MS;
+    const inDay = (at: number) => at >= day && at < day + DAY_MS;
+    const counts = countWordHabits(mine.filter((l) => inDay(l.at)).map((l) => l.text));
+    for (const h of HABITS) {
+      if (h.afat) counts[h.key] = faults.filter((f) => inDay(f.at) && h.afat!.includes(f.afet)).length;
+    }
+    return { day, counts };
   });
 }
 
@@ -84,14 +115,4 @@ export function coachTasks() {
     "SELECT id, text, done, due_at FROM notes WHERE source = 'coach' AND (done = 0 OR done_at > ?) ORDER BY done, id",
     [Date.now() - 2 * DAY_MS],
   );
-}
-
-// Words Azure scored low in my own speech join the "zorlandığın kelimeler" list.
-export function addWeakWords(words: string[], at: number) {
-  for (const w of words) {
-    db.runSync(
-      'INSERT INTO word_clarity (word, unclear, last_at) VALUES (?, 1, ?) ON CONFLICT(word) DO UPDATE SET unclear = unclear + 1, last_at = MAX(last_at, excluded.last_at)',
-      [w, at],
-    );
-  }
 }

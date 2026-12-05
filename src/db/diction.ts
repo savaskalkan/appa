@@ -1,6 +1,20 @@
 // Diction coach storage: practice sessions and the words I say unclearly (from daily speech and from drills).
 import { db, notify } from './db';
-import type { Coach, Pronunciation } from '../services/diction-core';
+import { LOW_WORD_SCORE, isContentWord } from '../services/diction-core';
+import type { Coach, Pronunciation, WordScore } from '../services/diction-core';
+
+// Every content word Azure scored in my own voice (daily speech and drills): how often seen, how often low.
+export function recordDictionWords(words: WordScore[], at: number) {
+  for (const w of words) {
+    if (!isContentWord(w.word) || w.error === 'Insertion') continue;
+    const low = w.accuracy < LOW_WORD_SCORE || w.error === 'Mispronunciation' || w.error === 'Omission' ? 1 : 0;
+    db.runSync(
+      `INSERT INTO diction_words (word, seen, low, last_at) VALUES (?, 1, ?, ?)
+       ON CONFLICT(word) DO UPDATE SET seen = seen + 1, low = low + excluded.low, last_at = MAX(last_at, excluded.last_at)`,
+      [w.word.toLocaleLowerCase('tr-TR'), low, at],
+    );
+  }
+}
 
 export type Session = {
   id: number; at: number; text: string; uri: string | null; overall: number | null; accuracy: number | null; fluency: number | null;
@@ -18,6 +32,7 @@ export function saveSession(text: string, uri: string | null, p: Pronunciation |
       p ? JSON.stringify(p.words) : null, c?.intonation ?? null, c?.stress ?? null, c?.pace ?? null, c?.summary ?? null,
       c ? JSON.stringify(c.tips) : null, error],
   ).lastInsertRowId;
+  if (p) recordDictionWords(p.words, Date.now());
   notify();
   return id;
 }
@@ -29,23 +44,11 @@ export const sessions = (limit = 30): Session[] =>
 
 export const lastSession = (): Session | null => sessions(1)[0] ?? null;
 
-// Weak words: unclear in daily speech (Deepgram) plus scored under 70 in drills (Azure), most frequent first.
-export function weakWords(limit = 12): { word: string; n: number; source: 'konuşma' | 'alıştırma' }[] {
-  const daily = db.getAllSync<{ word: string; n: number }>('SELECT word, unclear AS n FROM word_clarity WHERE unclear >= 2 ORDER BY unclear DESC LIMIT ?', [limit]);
-  const drill = new Map<string, number>();
-  for (const s of sessions(20)) {
-    for (const w of s.words) {
-      if (w.accuracy < 70 || (w.error !== 'None' && w.error !== 'Insertion')) {
-        const k = w.word.toLocaleLowerCase('tr-TR');
-        drill.set(k, (drill.get(k) ?? 0) + 1);
-      }
-    }
-  }
-  return [
-    ...[...drill.entries()].map(([word, n]) => ({ word, n, source: 'alıştırma' as const })),
-    ...daily.map((d) => ({ ...d, source: 'konuşma' as const })),
-  ]
-    .sort((a, b) => b.n - a.n)
-    .filter((w, i, all) => all.findIndex((o) => o.word === w.word) === i)
-    .slice(0, limit);
+// Words I really struggle with: Azure scored them low in my own voice at least twice and in at least half of
+// the times they came up. (The recognizer's own uncertainty is not used; that is noise, not pronunciation.)
+export function weakWords(limit = 12): { word: string; n: number; seen: number }[] {
+  return db.getAllSync<{ word: string; n: number; seen: number }>(
+    'SELECT word, low AS n, seen FROM diction_words WHERE low >= 2 AND low * 2 >= seen ORDER BY low DESC, last_at DESC LIMIT ?',
+    [limit],
+  );
 }

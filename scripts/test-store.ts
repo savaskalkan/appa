@@ -1,12 +1,12 @@
 // Runs the real DB writes and reads against an in-memory SQLite (see sqlite-shim.cjs).
 import { addCoachTasks, reprocessAllRecordings, addNote, deleteNotes, notesToTodos, toggleNote } from '../src/db/store';
 import { setKv } from '../src/db/db';
-import { coachTasks, myInterruptions, reportScores, saveReport } from '../src/db/reports';
+import { coachTasks, habitTrend, missingReportDays, myInterruptions, reportScores, saveReport } from '../src/db/reports';
 import { addRecording, relinkRecordings, ingestTranscript, setTrackMe, createPerson, setTrackPerson, saveEnrichment, saveAfat, dismissAfat } from '../src/db/store';
 import { afatByPerson, afatByTimeOfDay, afatCounts, afatInstances, afatPerDay, afatTotal, conversationAfat, conversationsForAfat } from '../src/db/queries-afat';
 import { conversationsBetween, conversationLines, dayStats, dayTimeline, personReport, rankedPhrases, speechStats, notes } from '../src/db/queries';
 import type { Utterance } from '../src/services/transcript';
-import { weakWords } from '../src/db/diction';
+import { recordDictionWords, weakWords } from '../src/db/diction';
 import { dayStart, lineAudio, linesForQuestion, myWords, mySpeakingDays, processingStatus, todos } from '../src/db/queries';
 
 const fail = (m: string, v?: unknown) => { console.error('FAIL', m, JSON.stringify(v)); process.exit(1); };
@@ -37,7 +37,7 @@ if (lines[0].speaker.name !== 'Konuşmacı 2') fail('other speaker label', lines
 
 const top = rankedPhrases('sentence');
 if (top[0]?.norm !== 'bir saniye hemen bakıyorum' || top[0].count !== 3) fail('top sentence', top);
-if (!top.some((p) => p.norm === 'bunu yarın bitiririz' && p.count === 2)) fail('second sentence', top);
+if (top.some((p) => p.norm === 'bunu yarın bitiririz')) fail('3-word fragment not listed', top);
 
 // Correct "me" in r2: speaker 1 was actually me → phrases recount.
 setTrackMe('r2:1');
@@ -97,8 +97,14 @@ if (dayCounts[0]?.now !== 1 || dayCounts[0].before !== 0) fail('day vs previous 
 setTrackMe('r1:0');
 if (!conversationsForAfat().some((c) => c.id === conv1)) fail('setTrackMe should queue re-analysis');
 
+// Weak words: content words Azure scored low at least twice and in at least half of their appearances.
+const sw = (word: string, accuracy: number) => ({ word, accuracy, error: 'None' });
+recordDictionWords([sw('bitiririz', 55), sw('bir', 20), sw('ama', 30), sw('kalecimiz', 60), sw('toplantı', 95)], T);
+recordDictionWords([sw('bitiririz', 62), sw('bir', 25), sw('kalecimiz', 90), sw('toplantı', 50)], T);
+recordDictionWords([sw('kalecimiz', 92)], T);
 const weak = weakWords();
-if (weak[0]?.word !== 'bitiririz' || weak[0].n !== 2 || weak[0].source !== 'konuşma') fail('weak words from daily speech', weak);
+if (weak.length !== 1 || weak[0].word !== 'bitiririz' || weak[0].n !== 2) fail('weak words: repeated, content words only', weak);
+if (weak.some((w) => w.word === 'bir' || w.word === 'kalecimiz')) fail('function words and mostly-fine words left out', weak);
 
 // ---- Assistant retrieval ----
 const range = [T - 3600_000, T + 86400_000] as const;
@@ -157,6 +163,12 @@ saveReport({ day: dayStart(T), createdAt: T, summary: 's', followUp: '', tasks: 
   areas: [{ key: 'style', score: 6, verdict: '', wrong: [], missing: [], advice: [] }, { key: 'diction', score: 7, verdict: '', wrong: [], missing: [], advice: [] }, { key: 'afat', score: 8, verdict: '', wrong: [], missing: [], advice: [] }] });
 const sc = reportScores(3, dayStart(T));
 if (sc.length !== 3 || sc[2].diction !== 7 || sc[0].style !== null) fail('report scores', sc);
+
+// Habits per day (same words as my vocabulary count) and forgotten report days.
+const ht = habitTrend(3, dayStart(T));
+const todayWords = myWords(dayStart(T), dayStart(T) + 86400_000).total;
+if (ht.length !== 3 || ht[2].counts.words !== todayWords || ht[0].counts.words !== 0) fail('habit trend per day', [ht, todayWords]);
+if (missingReportDays(dayStart(T) + 3 * 86400_000).length !== 0) fail('report exists for the day I spoke');
 
 // ---- Voiceprint labels: only a matched voice is me; a matched person is named; reprocess starts over ----
 const kamil = createPerson('Kamil');

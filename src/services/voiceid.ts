@@ -12,6 +12,8 @@ const API = 'https://api.pyannote.ai/v1';
 const MODEL = 'precision-2';
 const MIN_SAMPLE_MS = 6_000;
 const MAX_SAMPLE_MS = 30_000;
+// pyannoteAI match confidence (0-100). At 50 other voices slipped in as me at 54-57; my own voice scores 65-90.
+const MATCH_THRESHOLD = 60;
 
 // A failure that belongs to one recording (bad audio, failed job), not to the key or the network.
 class JobError extends Error {}
@@ -97,7 +99,7 @@ export async function identifyTurns(bytes: Uint8Array<ArrayBuffer>): Promise<Tur
   const prints = voiceprints().slice(0, 50).map((v) => ({ label: v.label, voiceprint: v.voiceprint }));
   const url = await upload(bytes);
   const out = await runJob<{ identification: { start: number; end: number; match: string | null; diarizationSpeaker?: string }[] }>('/identify', {
-    url, voiceprints: prints, matching: { threshold: 50, exclusive: true }, model: MODEL,
+    url, voiceprints: prints, matching: { threshold: MATCH_THRESHOLD, exclusive: true }, model: MODEL,
   });
   return out.identification.map((s) => ({ start: s.start, end: s.end, label: s.match ?? s.diarizationSpeaker ?? 'unknown' }));
 }
@@ -121,7 +123,7 @@ export async function identifyPending(): Promise<void> {
     try {
       const url = await upload(await file.bytes());
       const out = await runJob<{ identification: { start: number; end: number; match: string | null }[] }>('/identify', {
-        url, voiceprints: prints, matching: { threshold: 50, exclusive: true }, model: MODEL,
+        url, voiceprints: prints, matching: { threshold: MATCH_THRESHOLD, exclusive: true }, model: MODEL,
       });
       const identified = out.identification.map((s) => ({ startMs: s.start * 1000, endMs: s.end * 1000, label: s.match }));
       applyIdentity(rec.id, mapSpeakersToLabels(speech, identified));

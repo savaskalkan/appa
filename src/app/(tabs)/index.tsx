@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Body, Card, Dot, Empty, H2, Icon, Muted, Row, Screen, Stat, Title, formatDuration, icons, longDate, time } from '../../components/ui';
@@ -16,7 +17,9 @@ const MOOD_LABEL: Record<string, string> = { sakin: 'Sakin', neşeli: 'Neşeli',
 
 export default function Today() {
   const rt = useRuntime();
-  const from = dayStart();
+  const today = dayStart();
+  const [from, setFrom] = useState(today);
+  const isToday = from >= today;
   const stats = useQuery(() => dayStats(from));
   const timeline = useQuery(() => dayTimeline(from));
   const afat = useQuery(() => (pref.afat() ? afatTotal(from, from + DAY_MS) : null));
@@ -30,8 +33,18 @@ export default function Today() {
     <Screen bottom={false}>
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 8 }}>
         <View>
-          <Muted style={{ fontSize: 14 }}>{longDate(Date.now())}</Muted>
-          <Title>Bugün</Title>
+          <Muted style={{ fontSize: 14 }}>{longDate(from)}</Muted>
+          <Row gap={6}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Önceki gün" onPress={() => setFrom(from - DAY_MS)} hitSlop={8} style={s.nav}>
+              <Text style={s.navText}>‹</Text>
+            </Pressable>
+            <Title>{isToday ? 'Bugün' : from === today - DAY_MS ? 'Dün' : new Date(from).toLocaleDateString('tr-TR', { weekday: 'long' })}</Title>
+            {!isToday ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Sonraki gün" onPress={() => setFrom(from + DAY_MS)} hitSlop={8} style={s.nav}>
+                <Text style={s.navText}>›</Text>
+              </Pressable>
+            ) : null}
+          </Row>
         </View>
         <Row>
           <Pressable accessibilityRole="button" onPress={() => router.push('/device')} style={s.chip}>
@@ -62,7 +75,7 @@ export default function Today() {
         </Row>
       </Card>
 
-      {work.files || work.summaries || work.failed || rt.sync ? (
+      {isToday && (work.files || work.summaries || work.failed || rt.sync) ? (
         <Pressable accessibilityRole="button" onPress={() => router.push(rt.sync ? '/device' : '/recordings')} style={s.work}>
           {noKey && work.files ? null : <ActivityIndicator color={colors.accent} />}
           <View style={{ flex: 1, gap: 2 }}>
@@ -93,7 +106,7 @@ export default function Today() {
           <Text style={[s.afatN, !afat && { color: colors.mint }]}>{afat}</Text>
           <View style={{ flex: 1 }}>
             <Body style={{ fontFamily: fonts.semi }}>Dilin âfetleri</Body>
-            <Muted style={{ marginTop: 2 }}>{afat ? 'Bugünkü tespitleri gör' : 'Bugün tespit yok'}</Muted>
+            <Muted style={{ marginTop: 2 }}>{afat ? 'Bu günün tespitlerini gör' : 'Bu gün tespit yok'}</Muted>
           </View>
           <Icon d={icons.chevron} color={colors.text2} size={18} />
         </Pressable>
@@ -106,7 +119,7 @@ export default function Today() {
         </Pressable>
       </Row>
 
-      {connected ? (
+      {connected && isToday ? (
         <Pressable accessibilityRole="button" onPress={() => router.push('/live')} style={s.live}>
           <Dot color={colors.onAccent} size={10} />
           <Text style={s.liveText}>Dinliyor</Text>
@@ -116,7 +129,7 @@ export default function Today() {
 
       {stats.conversations.length === 0 ? (
         <Empty
-          title="Henüz konuşma yok"
+          title={isToday ? 'Henüz konuşma yok' : 'Bu gün konuşma yok'}
           body="Kolye kaydettikçe 15 dakikalık dosyalar yazıya çevrilir ve konuşmalar burada belirir. Deepgram anahtarını Ayarlar'dan eklemeyi unutma."
         />
       ) : (
@@ -139,6 +152,8 @@ export default function Today() {
 }
 
 const s = StyleSheet.create({
+  nav: { width: 30, height: 36, alignItems: 'center', justifyContent: 'center' },
+  navText: { color: colors.text2, fontSize: 28, fontFamily: fonts.semi },
   chip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   chipText: { color: colors.text, fontFamily: fonts.semi, fontSize: 13 },
   iconBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },

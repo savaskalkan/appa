@@ -5,13 +5,14 @@
 import { useSyncExternalStore } from 'react';
 import { File } from 'expo-file-system';
 import { DAY_MS, lineAudio, speechStats } from '../db/queries';
-import { addWeakWords, afatOfDay, coachTasks, dayLinesForReport, myInterruptions, myLinesOfDay, saveReport } from '../db/reports';
-import { weakWords } from '../db/diction';
+import { afatOfDay, coachTasks, dayLinesForReport, missingReportDays, myInterruptions, myLinesOfDay, saveReport } from '../db/reports';
+import { recordDictionWords, weakWords } from '../db/diction';
 import { MAX_COACH_TASKS, addCoachTasks } from '../db/store';
 import { clipOgg } from '../audio/ogg-read';
 import { afetById } from './afat';
 import { askJson } from './claude';
 import { assessPronunciation, coachIntonation } from './diction';
+import { LOW_WORD_SCORE, isContentWord } from './diction-core';
 import { secret } from './settings';
 import { DailyReport, DictionDay, REPORT_SCHEMA, REPORT_SYSTEM, Area, Strength, ToneMoment, normalizeReport, pickClips, reportPrompt, speechMetrics, transcriptForReport, weightedMean } from './report-core';
 
@@ -40,7 +41,8 @@ async function measureDiction(day: number, onStep: (s: string) => void): Promise
       if (!ogg) continue;
       const p = await assessPronunciation(ogg);
       scored.push({ accuracy: p.accuracy, fluency: p.fluency, overall: p.overall, weight: c.durationMs });
-      for (const w of p.words) if (w.accuracy < 70) low.add(w.word.toLocaleLowerCase('tr-TR'));
+      recordDictionWords(p.words, c.at);
+      for (const w of p.words) if (w.accuracy < LOW_WORD_SCORE && isContentWord(w.word)) low.add(w.word.toLocaleLowerCase('tr-TR'));
       out.seconds += c.durationMs / 1000;
     } catch (e) {
       out.errors.push(e instanceof Error ? e.message : String(e));
@@ -51,7 +53,6 @@ async function measureDiction(day: number, onStep: (s: string) => void): Promise
   out.fluency = weightedMean(scored.map((s) => ({ value: s.fluency, weight: s.weight })));
   out.overall = weightedMean(scored.map((s) => ({ value: s.overall, weight: s.weight })));
   out.lowWords = [...low].slice(0, 15);
-  addWeakWords(out.lowWords, day);
 
   // Tone and intonation at three moments spread over the day (morning, afternoon, evening when there are).
   const moments = pickClips(lines, 3, 8000);
@@ -95,15 +96,22 @@ export function useReportJob(): ReportJob | null {
   );
 }
 
+// Makes the report for `day`, and first for every earlier day I forgot (oldest first, so tasks roll in order).
+// A forgotten day that can't be reported (no speech of mine) is skipped; the asked day's error is shown.
 export async function startDailyReport(day: number) {
   if (job?.step) return;
+  const days = [...missingReportDays(day), day];
+  const label = (d: number) => new Date(d).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
   setJob({ day, step: 'Başlıyor', error: null });
-  try {
-    await buildDailyReport(day, (step) => setJob({ day, step, error: null }));
-    setJob(null);
-  } catch (e) {
-    setJob({ day, step: null, error: e instanceof Error ? e.message : String(e) });
+  for (const [i, d] of days.entries()) {
+    const prefix = days.length > 1 ? `${i + 1}/${days.length} · ${label(d)} · ` : '';
+    try {
+      await buildDailyReport(d, (step) => setJob({ day, step: prefix + step, error: null }));
+    } catch (e) {
+      if (d === day) return setJob({ day, step: null, error: e instanceof Error ? e.message : String(e) });
+    }
   }
+  setJob(null);
 }
 
 export async function buildDailyReport(day: number, onStep: (s: string) => void = () => {}): Promise<DailyReport> {
