@@ -27,7 +27,7 @@ It talks to the pendant directly over Bluetooth, runs on your own API keys, and 
   </tr>
 </table>
 
-*Screens are from the design mockups in `design/screens/`; the running app follows them closely but is not pixel-identical.*
+*Screens are from the design mockups in `design/screens/`, translated to English here; the running app is in Turkish and follows them closely but is not pixel-identical.*
 
 ## What it does
 
