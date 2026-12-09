@@ -49,6 +49,28 @@ function Section({ title, hint, children }: { title: string; hint: string; child
   );
 }
 
+// A plain (not secret) setting typed as text, saved when editing ends.
+function PrefField({ name, placeholder, label }: { name: 'azureEndpoint' | 'azureRegion'; placeholder: string; label: string }) {
+  const saved = useQuery(() => pref[name]());
+  const [text, setText] = useState(saved);
+  return (
+    <View style={s.keyRow}>
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        onEndEditing={() => setPref(name, text.trim())}
+        placeholder={placeholder}
+        placeholderTextColor={colors.text3}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="url"
+        accessibilityLabel={label}
+        style={s.input}
+      />
+    </View>
+  );
+}
+
 function KeyField({ name, verify, placeholder, recheck = false }: { name: SecretName; verify: (key: string) => Promise<boolean>; placeholder: string; recheck?: boolean }) {
   const saved = useQuery(() => secret(name));
   const [text, setText] = useState('');
@@ -157,9 +179,11 @@ export default function Models() {
         </Section>
 
         <Section title="Diksiyon" hint="Azure: telaffuz puanı + gpt-audio tonlama">
+          <PrefField name="azureEndpoint" placeholder="https://kaynak-adi.openai.azure.com" label="Azure kaynak adresi" />
+          <PrefField name="azureRegion" placeholder="Bölge, örn. swedencentral" label="Azure bölgesi" />
           <KeyField name="azure" verify={verifyAzureKey} recheck placeholder="Azure AI kaynak anahtarı" />
           <Muted style={{ lineHeight: 19 }}>
-            Varsayılan kaynak snappaico-7039-resource (İsveç), model gpt-audio-1.5. Azure portalda kaynağın Keys and Endpoint sayfasındaki KEY 1'i yapıştır.
+            Azure'da bir AI Services kaynağı aç ve gpt-audio-1.5 modelini dağıt. Kaynağın adresini ve bölgesini yaz, Keys and Endpoint sayfasındaki KEY 1'i yapıştır.
           </Muted>
         </Section>
 

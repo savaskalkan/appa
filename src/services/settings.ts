@@ -40,7 +40,7 @@ export const pref = {
   voiceMood: () => getKv('pref.voiceMood') !== '0',
   // Azure AI Services resource used by the diction coach (Speech pronunciation + gpt-audio).
   azureRegion: () => getKv('pref.azureRegion') ?? 'swedencentral',
-  azureEndpoint: () => getKv('pref.azureEndpoint') ?? 'https://snappaico-7039-resource.openai.azure.com',
+  azureEndpoint: () => getKv('pref.azureEndpoint') ?? process.env.EXPO_PUBLIC_AZURE_ENDPOINT ?? '', // https://<resource>.openai.azure.com, set in Settings or .env.local
   azureAudioModel: () => getKv('pref.azureAudioModel') ?? 'gpt-audio-1.5',
   backupText: () => getKv('pref.backupText') !== '0',
   backupAudio: () => getKv('pref.backupAudio') !== '0',

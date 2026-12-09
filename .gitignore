@@ -39,3 +39,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# pendant design work (personal: large model files and fan designs)
+/design/print/
+/design/pendants/
+/design/gen-pendants.py

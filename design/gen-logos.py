@@ -1,12 +1,14 @@
-"""Generates appa logo options: gpt-image-2 (OpenAI) and Leonardo Phoenix, keys read from Snapp's creapp-backend/.env.local.
+"""Generates appa logo options: gpt-image-2 (OpenAI) and Leonardo Phoenix, keys from the environment (OPENAI_API_KEY, LEONARDO_API_KEY).
 usage: python3 design/gen-logos.py [name ...]   (no names = all)"""
 import base64, json, os, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ENV = os.path.expanduser('~/Desktop/zavas/Projects/snapp/Creapp-expo/creapp-backend/.env.local')
 def key(name):
-    return [l.split('=', 1)[1].strip().strip('"\'') for l in open(ENV) if l.startswith(name + '=')][0]
+    """API keys come from the environment (OPENAI_API_KEY, LEONARDO_API_KEY)."""
+    if not os.environ.get(name):
+        sys.exit(f'Set {name} in the environment.')
+    return os.environ[name]
 OUT = os.path.join(HERE, 'logo-options')
 
 STYLE = ('Premium iOS app icon, perfectly centered, flat vector, crisp geometric shapes, generous padding, '

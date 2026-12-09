@@ -54,6 +54,7 @@ export async function assessPronunciation(ogg: Uint8Array<ArrayBuffer>, referenc
 
 // `reference` is the read text, or with freeSpeech the transcript of an everyday moment.
 export async function coachIntonation(ogg: Uint8Array, reference: string, freeSpeech = false): Promise<Coach> {
+  if (!pref.azureEndpoint()) throw new Error("Azure kaynak adresi eksik: Ayarlar > Modeller > Diksiyon.");
   const wav = await oggToWav(ogg);
   const res = await fetch(`${pref.azureEndpoint().replace(/\/$/, '')}/openai/v1/chat/completions`, {
     method: 'POST',
