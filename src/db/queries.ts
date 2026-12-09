@@ -282,21 +282,74 @@ export function rankedPhrases(kind: PhraseKind, limit = 100): PhraseRow[] {
   return (kind === 'expression' ? (pruneExpressions(ranked) as typeof ranked) : ranked.filter((r) => isRealSentence(r.norm))).slice(0, limit);
 }
 
-// The real sentences I said on one day, most used first, with their all-time count and English.
-export function sentencesOfDay(from: number, limit = 100) {
+// ---- My sentences, corrected and grouped by meaning ----
+
+// One row of "Kendi cümlelerim": a group (corrected text, English) or a sentence not grouped yet (groupId null).
+// count: times in the period shown; total: all time; said: how I actually said it, most used first.
+export type SentenceItem = {
+  key: string; groupId: number | null; text: string; said: string[]; variants: number;
+  english: string | null; casual: string | null; learned: boolean; count: number; total: number;
+};
+
+type GroupRow = { id: number; text: string; english: string | null; english_casual: string | null; learned: number; total: number; variants: number };
+
+const GROUP_SQL = `SELECT g.id, g.text, g.english, g.english_casual, g.learned, SUM(p.count) AS total, COUNT(*) AS variants, MAX(p.last_at) AS last
+  FROM sentence_groups g JOIN sentence_map m ON m.group_id = g.id JOIN phrases p ON p.kind = 'sentence' AND p.norm = m.norm
+  WHERE p.count > 0`;
+
+const saidIn = (groupId: number) =>
+  db
+    .getAllSync<{ text: string }>(
+      "SELECT p.text FROM sentence_map m JOIN phrases p ON p.kind = 'sentence' AND p.norm = m.norm WHERE m.group_id = ? AND p.count > 0 ORDER BY p.count DESC LIMIT 3",
+      [groupId],
+    )
+    .map((r) => r.text);
+
+const fromGroup = (g: GroupRow, count: number, said: string[]): SentenceItem => ({
+  key: `g${g.id}`, groupId: g.id, text: g.text, said, variants: g.variants, english: g.english, casual: g.english_casual,
+  learned: !!g.learned, count, total: g.total,
+});
+
+const pendingItem = (norm: string, text: string, count: number, total: number): SentenceItem => ({
+  key: norm, groupId: null, text, said: [], variants: 1, english: null, casual: null, learned: false, count, total,
+});
+
+// All days: groups said at least twice in total, plus sentences said twice that are not grouped yet.
+export function groupedSentences(limit = 200): SentenceItem[] {
+  const groups = db.getAllSync<GroupRow>(`${GROUP_SQL} GROUP BY g.id HAVING total >= 2 ORDER BY total DESC, last DESC LIMIT ?`, [limit]);
+  const pending = db
+    .getAllSync<{ norm: string; text: string; count: number }>(
+      `SELECT p.norm, p.text, p.count FROM phrases p LEFT JOIN sentence_map m ON m.norm = p.norm
+       WHERE p.kind = 'sentence' AND p.count >= 2 AND m.norm IS NULL ORDER BY p.count DESC LIMIT ?`,
+      [limit],
+    )
+    .filter((p) => isRealSentence(p.norm));
+  return [...groups.map((g) => fromGroup(g, g.total, saidIn(g.id))), ...pending.map((p) => pendingItem(p.norm, p.text, p.count, p.count))]
+    .sort((a, b) => b.total - a.total)
+    .slice(0, limit);
+}
+
+// One day: my real sentences that day, the ones meaning the same thing counted together, most said first.
+export function sentencesOfDay(from: number, limit = 100): SentenceItem[] {
   const mine = db.getAllSync<{ text: string }>(
     'SELECT u.text FROM utterances u JOIN tracks t ON t.id = u.track_id WHERE t.is_me = 1 AND u.start_at >= ? AND u.start_at < ? ORDER BY u.start_at',
     [from, from + DAY_MS],
   );
-  return rankSentences(mine.map((m) => m.text))
-    .slice(0, limit)
-    .map((s) => {
-      const p = db.getFirstSync<{ count: number; english: string | null; english_casual: string | null; learned: number }>(
-        "SELECT count, english, english_casual, learned FROM phrases WHERE kind = 'sentence' AND norm = ?",
-        [s.norm],
-      );
-      return { ...s, kind: 'sentence' as PhraseKind, total: p?.count ?? s.count, english: p?.english ?? null, casual: p?.english_casual ?? null, learned: !!p?.learned };
-    });
+  const byKey = new Map<string, SentenceItem>();
+  for (const s of rankSentences(mine.map((m) => m.text))) {
+    const groupId = db.getFirstSync<{ group_id: number }>('SELECT group_id FROM sentence_map WHERE norm = ?', [s.norm])?.group_id;
+    const g = groupId ? db.getFirstSync<GroupRow>(`${GROUP_SQL} AND g.id = ? GROUP BY g.id`, [groupId]) : null;
+    if (!g) {
+      const total = db.getFirstSync<{ count: number }>("SELECT count FROM phrases WHERE kind = 'sentence' AND norm = ?", [s.norm])?.count;
+      byKey.set(s.norm, pendingItem(s.norm, s.text, s.count, total ?? s.count));
+      continue;
+    }
+    const cur = byKey.get(`g${g.id}`) ?? fromGroup(g, 0, []);
+    cur.count += s.count;
+    cur.said.push(s.text);
+    byKey.set(cur.key, cur);
+  }
+  return [...byKey.values()].sort((a, b) => b.count - a.count || b.total - a.total).slice(0, limit);
 }
 
 // Days on which I said anything: the denominator of a phrase's per-day rate.
@@ -318,15 +371,19 @@ export function myWords(from: number, to: number) {
   return wordStats(rows.map((r) => r.text));
 }
 
-// Only real sentences are translated (and shown); fragments and expressions are not worth the tokens.
-export const phrasesToTranslate = (limit = 40) =>
+// Real sentences I said that are not corrected and grouped yet, most said first. (Three spaces = four words.)
+export const sentencesToGroup = (limit = 40) =>
   db
-    .getAllSync<{ kind: string; norm: string; text: string }>(
-      "SELECT kind, norm, text FROM phrases WHERE kind = 'sentence' AND english IS NULL ORDER BY count DESC, last_at DESC LIMIT ?",
-      [limit * 5],
+    .getAllSync<{ norm: string; text: string }>(
+      `SELECT p.norm, p.text FROM phrases p LEFT JOIN sentence_map m ON m.norm = p.norm
+       WHERE p.kind = 'sentence' AND p.count > 0 AND m.norm IS NULL AND length(p.norm) - length(replace(p.norm, ' ', '')) >= 3
+       ORDER BY p.count DESC, p.last_at DESC LIMIT ?`,
+      [limit * 3],
     )
     .filter((p) => isRealSentence(p.norm))
     .slice(0, limit);
+
+export const sentenceGroups = () => db.getAllSync<{ id: number; text: string }>('SELECT id, text FROM sentence_groups');
 
 // ---- Notes and search ----
 

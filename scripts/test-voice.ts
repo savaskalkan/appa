@@ -1,6 +1,6 @@
 // Voiceprint storage and applying recognized voices to tracks, against in-memory SQLite (no network).
 import { addRecording, createPerson, ingestTranscript, saveAfat } from '../src/db/store';
-import { applyIdentity, hasVoiceprint, markIdentified, recordingSpeech, recordingsToIdentify, saveVoiceprint, trackSpeech, voiceprints } from '../src/db/store-voice';
+import { applyIdentity, deletePerson, hasVoiceprint, markIdentified, recordingSpeech, recordingsToIdentify, saveVoiceprint, trackSpeech, voiceprints } from '../src/db/store-voice';
 import { rankedPhrases } from '../src/db/queries';
 import { mapSpeakersToLabels } from '../src/services/matching';
 import { db } from '../src/db/db';
@@ -71,5 +71,12 @@ if (track('v2:0').person_id !== null || track('v2:0').is_me !== 0) fail('unknown
 markIdentified('v1', null);
 markIdentified('v2', 'pyannoteAI işi başarısız: x');
 if (recordingsToIdentify().length !== 0) fail('identified recordings leave the queue', recordingsToIdentify());
+
+// Deleting a person drops them and their voiceprint; their tracks stay as an unnamed speaker.
+const tracksOf = (pid: number) => db.getAllSync('SELECT id FROM tracks WHERE person_id = ?', [pid]).length;
+if (!tracksOf(elif)) fail('elif has tracks before delete');
+deletePerson(elif);
+if (tracksOf(elif) || hasVoiceprint(`person:${elif}`) || db.getFirstSync('SELECT id FROM people WHERE id = ?', [elif])) fail('person deleted');
+if (!hasVoiceprint('me') || !db.getFirstSync("SELECT id FROM tracks WHERE id = 'v1:0'")) fail('other voiceprints and tracks kept');
 
 console.log('voice ok');

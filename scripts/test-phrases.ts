@@ -1,5 +1,6 @@
 // Checks Deepgram parsing, "me" guessing and phrase extraction on a small realistic sample.
 import { parseDeepgram, guessMe, splitByTurns } from '../src/services/transcript';
+import { candidateGroups, planGroups } from '../src/services/sentences-core';
 import { extractPhrases, isRealSentence, normalize, pruneExpressions, rankSentences, RankedPhrase, wordStats } from '../src/services/phrases';
 
 const fail = (m: string, v?: unknown) => { console.error('FAIL', m, JSON.stringify(v)); process.exit(1); };
@@ -58,5 +59,13 @@ if (isRealSentence('ya oğlum ya') || isRealSentence('tamam kanka aynen ya') || 
 if (!isRealSentence('bunu yarın bitiririz kanka') || !isRealSentence('bir saniye hemen bakıyorum')) fail('real sentences kept');
 const rs = rankSentences(['Bir saniye, hemen bakıyorum. Ya oğlum ya.', 'Bir saniye hemen bakıyorum!', 'Bunu yarın bitiririz kanka.']);
 if (rs.length !== 2 || rs[0].norm !== 'bir saniye hemen bakıyorum' || rs[0].count !== 2) fail('day sentences ranked', rs);
+
+// Grouping answers: offered ids are reused, unknown ids and new keys become groups, bad rows are skipped.
+const cands = candidateGroups([{ text: 'Toplantıyı yarına alalım' }], [{ id: 1, text: 'Toplantı yarın mı?' }, { id: 2, text: 'Kahve içelim' }]);
+if (cands.length !== 1 || cands[0].id !== 1) fail('candidate groups by shared word stem', cands);
+const g = (i: number, group: string, corrected = `c${i}`) => ({ i, group, corrected, english: `e${i}`, casual: '' });
+const plan = planGroups(5, [g(0, 'g1'), g(1, 'n1'), g(2, 'n1'), g(3, 'g9'), g(4, 'n2', ' '), g(7, 'n3'), g(1, 'n4')], new Set([1]));
+if (plan.created.map((c) => `${c.key}:${c.text}`).join() !== 'n1:c1,i3:c3') fail('groups created', plan.created);
+if (plan.assign.map((a) => `${a.index}>${'id' in a.ref ? a.ref.id : a.ref.key}`).join() !== '0>1,1>n1,2>n1,3>i3') fail('groups assigned', plan.assign);
 
 console.log('phrases ok:', ranked.slice(0, 4).map((p) => `${p.kind}:${p.norm}x${p.count}`).join(' | '));

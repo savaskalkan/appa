@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Avatar, Back, Body, Card, Empty, H2, Label, ListLink, Muted, Row, Screen, Stat, Title, formatDuration, time } from '../../components/ui';
+import { Avatar, Back, Body, Button, Card, Empty, H2, Label, ListLink, Muted, Row, Screen, Stat, Title, formatDuration, time } from '../../components/ui';
 import { useQuery } from '../../db/db';
 import { personReport } from '../../db/queries';
 import { personConversations, personFirstHeard } from '../../db/queries-people';
 import { renamePerson } from '../../db/store';
+import { deletePerson } from '../../db/store-voice';
 import { colors, fonts } from '../../theme';
 
 const TENSE = 0.34;
@@ -45,6 +46,18 @@ export default function Person() {
       setEditing(p.name);
     }
   };
+  const remove = () =>
+    Alert.alert(`${p.name} silinsin mi?`, 'Kişi ve ses izi silinir. Konuşmaların kalır; onun satırları isimsiz konuşmacı olarak görünür.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Sil',
+        style: 'destructive',
+        onPress: () => {
+          router.back();
+          deletePerson(id);
+        },
+      },
+    ]);
   const saveEdit = () => {
     if (editing?.trim()) renamePerson(id, editing);
     setEditing(null);
@@ -144,6 +157,8 @@ export default function Person() {
           ))}
         </>
       ) : null}
+
+      <Button label="Kişiyi sil" kind="danger" onPress={remove} />
     </Screen>
   );
 }

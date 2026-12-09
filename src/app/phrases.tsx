@@ -4,14 +4,14 @@ import { router } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { Back, Button, Card, Empty, Icon, Muted, Row, Screen, Stat, Title, icons } from '../components/ui';
 import { useQuery } from '../db/db';
-import { DAY_MS, dayStart, myWords, mySpeakingDays, rankedPhrases, sentencesOfDay } from '../db/queries';
-import { setPhraseLearned } from '../db/store';
-import { PhraseKind } from '../services/phrases';
+import { DAY_MS, SentenceItem, dayStart, groupedSentences, myWords, mySpeakingDays, sentencesOfDay } from '../db/queries';
+import { setSentenceLearned } from '../db/store';
+import { normalize } from '../services/phrases';
 import { runPipeline } from '../services/pipeline';
 import { secret } from '../services/settings';
 import { colors, fonts, radius } from '../theme';
 
-type Item = { kind: PhraseKind; norm: string; text: string; english: string | null; casual: string | null; learned: boolean; rank: number; count: string; sub: string };
+type Item = SentenceItem & { rank: number; countLabel: string; sub: string };
 
 // "günde 2,4" style rate over the days I spoke at all.
 const rate = (count: number, days: number) => String(Math.round((10 * count) / Math.max(days, 1)) / 10).replace('.', ',');
@@ -22,6 +22,8 @@ function speak(english: string) {
 }
 
 function PhraseItem({ item }: { item: Item }) {
+  // How I actually said it, when that differs from the corrected sentence.
+  const said = item.said.filter((t) => normalize(t) !== normalize(item.text));
   return (
     <View style={[s.row, item.learned && { opacity: 0.45 }]}>
       <Row gap={12} style={{ alignItems: 'flex-start' }}>
@@ -30,14 +32,20 @@ function PhraseItem({ item }: { item: Item }) {
           <Row gap={10} style={{ alignItems: 'flex-start' }}>
             <Text style={s.tr}>"{item.text}"</Text>
             <View style={{ alignItems: 'flex-end', marginTop: 3 }}>
-              <Text style={s.count}>{item.count}</Text>
+              <Text style={s.count}>{item.countLabel}</Text>
               <Text style={s.perDay}>{item.sub}</Text>
             </View>
           </Row>
+          {said.length ? (
+            <Muted style={{ lineHeight: 18 }}>
+              Sen: {said.map((t) => `"${t}"`).join(' · ')}
+              {item.variants > item.said.length ? ` · +${item.variants - item.said.length} farklı söyleyiş` : ''}
+            </Muted>
+          ) : null}
           {item.english ? (
             <Text style={s.en}>"{item.english}"</Text>
           ) : (
-            <Muted style={{ fontSize: 15 }}>Çevriliyor...</Muted>
+            <Muted style={{ fontSize: 15 }}>Düzeltiliyor ve çevriliyor...</Muted>
           )}
           {item.casual && item.casual !== item.english ? <Muted style={{ lineHeight: 18 }}>Daha samimi: "{item.casual}"</Muted> : null}
           <Row style={{ marginTop: 4 }}>
@@ -52,16 +60,18 @@ function PhraseItem({ item }: { item: Item }) {
                 <Text style={s.actionText}>Dinle</Text>
               </Pressable>
             ) : null}
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: item.learned }}
-              accessibilityLabel="Öğrendim"
-              onPress={() => setPhraseLearned(item.kind, item.norm, !item.learned)}
-              style={({ pressed }) => [s.action, item.learned && s.actionOn, pressed && { opacity: 0.6 }]}
-            >
-              <Icon d={icons.check} color={item.learned ? colors.onAccent : colors.text2} size={18} />
-              <Text style={[s.actionText, item.learned && { color: colors.onAccent }]}>Öğrendim</Text>
-            </Pressable>
+            {item.groupId ? (
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: item.learned }}
+                accessibilityLabel="Öğrendim"
+                onPress={() => setSentenceLearned(item.groupId!, !item.learned)}
+                style={({ pressed }) => [s.action, item.learned && s.actionOn, pressed && { opacity: 0.6 }]}
+              >
+                <Icon d={icons.check} color={item.learned ? colors.onAccent : colors.text2} size={18} />
+                <Text style={[s.actionText, item.learned && { color: colors.onAccent }]}>Öğrendim</Text>
+              </Pressable>
+            ) : null}
           </Row>
         </View>
       </Row>
@@ -79,11 +89,15 @@ export default function Phrases() {
   const days = useQuery(mySpeakingDays);
   const today = dayStart();
   const vocab = useQuery(() => ({ day: myWords(from, from + DAY_MS), before: myWords(from - DAY_MS, from) }));
-  // "That day": the day's real sentences, most used that day first. "All days": cumulative, with a per-day rate.
+  // "That day": the day's sentences, most said that day first. "All days": cumulative, with a per-day rate.
+  // Sentences meaning the same thing are one row; the count covers every way I said it.
   const ranked: Item[] = useQuery(() =>
     mode === 'day'
-      ? sentencesOfDay(from).map((r, i) => ({ ...r, rank: i + 1, count: `${r.count} kez`, sub: `toplam ${r.total} · günde ${rate(r.total, days)}` }))
-      : rankedPhrases('sentence', 200).map((r, i) => ({ ...r, rank: i + 1, count: `${r.count} kez`, sub: `günde ${rate(r.count, days)}` })),
+      ? sentencesOfDay(from).map((r, i) => ({ ...r, rank: i + 1, countLabel: `${r.count} kez`, sub: `toplam ${r.total} · günde ${rate(r.total, days)}` }))
+      : groupedSentences(200).map((r, i) => ({
+          ...r, rank: i + 1, countLabel: `${r.count} kez`,
+          sub: r.variants > 1 ? `${r.variants} söyleyiş · günde ${rate(r.count, days)}` : `günde ${rate(r.count, days)}`,
+        })),
   );
   const rows = ranked;
   const isToday = from >= today;
@@ -107,7 +121,7 @@ export default function Phrases() {
       <View>
         <Title style={{ fontSize: 30 }}>Kendi cümlelerinle İngilizce</Title>
         <Muted style={{ fontSize: 14, marginTop: 8, lineHeight: 20 }}>
-          Kurduğun tam cümleler, en çoktan aza. En az dört kelimelik, anlamlı cümleler sayılır.{learned ? ` ${learned} tanesini öğrendin.` : ''}
+          Kurduğun tam cümlelerin düzeltilmiş hâli, en çoktan aza. Aynı şeyi farklı sözlerle söylediğin cümleler tek sayılır.{learned ? ` ${learned} tanesini öğrendin.` : ''}
         </Muted>
       </View>
 
@@ -155,13 +169,13 @@ export default function Phrases() {
         <Card tone="raised">
           <Muted style={{ color: colors.text2, lineHeight: 19 }}>
             {!hasKey
-              ? `${pending} ifade çeviri bekliyor. Çeviri için Ayarlar'a Claude anahtarını eklemen gerekiyor.`
+              ? `${pending} cümle düzeltme bekliyor. Bunun için Ayarlar'a Claude anahtarını eklemen gerekiyor.`
               : tried && !busy
-                ? `${pending} ifade hâlâ çevrilmedi. İnternet bağlantını kontrol edip yeniden dene.`
-                : `${pending} ifade çeviri bekliyor. Çeviriler arka planda gelir; beklemek istemezsen şimdi al.`}
+                ? `${pending} cümle hâlâ düzeltilmedi. İnternet bağlantını kontrol edip yeniden dene.`
+                : `${pending} cümle düzeltme bekliyor. Arka planda gelir; beklemek istemezsen şimdi al.`}
           </Muted>
           {hasKey ? (
-            <Button label={busy ? 'Çevriliyor...' : 'Çevirileri şimdi al'} disabled={busy} onPress={fetchTranslations} />
+            <Button label={busy ? 'Düzeltiliyor...' : 'Şimdi düzelt'} disabled={busy} onPress={fetchTranslations} />
           ) : (
             <Button label="Ayarlar'ı aç" kind="secondary" onPress={() => router.push('/settings')} />
           )}
@@ -176,7 +190,7 @@ export default function Phrases() {
       <FlatList
         style={{ flex: 1 }}
         data={data}
-        keyExtractor={(r) => r.norm}
+        keyExtractor={(r) => r.key}
         renderItem={({ item }) => <PhraseItem item={item} />}
         ListHeaderComponent={header}
         ItemSeparatorComponent={() => <View style={{ height: 10 }} />}

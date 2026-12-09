@@ -28,7 +28,7 @@ export const AFAT = [
 export type AfetId = (typeof AFAT)[number]['id'];
 export const afetById = (id: string) => AFAT.find((a) => a.id === id);
 
-export type AfetFinding = { line: number; afet: AfetId; note: string };
+export type AfetFinding = { line: number; afet: AfetId; note: string; better: string };
 
 const SCHEMA = {
   type: 'object',
@@ -40,16 +40,21 @@ const SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['line', 'afet', 'note'],
+        required: ['line', 'afet', 'note', 'better'],
         properties: {
           line: { type: 'integer' },
           afet: { type: 'string', enum: AFAT.map((a) => a.id) },
           note: { type: 'string' },
+          better: { type: 'string' },
         },
       },
     },
   },
 };
+
+const BETTER_RULE =
+  'better: aynı anda aynı amaçla bunun yerine söylenebilecek doğru söz, benim ağzımdan, doğal gündelik Türkçeyle, tek cümle. ' +
+  'Söylememek en doğrusuysa ya da konuyu değiştirmekse onu söyle (örn. "Bunu söylemeyip konuyu işe getirmek: ...").';
 
 const SYSTEM = [
   'Kullanıcı kendi konuşmalarını İmam Gazâlî’nin İhyâ’daki "Âfâtü’l-Lisân" (dilin âfetleri) ölçüsüyle muhasebe etmek istiyor.',
@@ -59,6 +64,7 @@ const SYSTEM = [
   'Yalnızca bağlamdan açıkça anlaşılan örnekleri bildir; emin değilsen bildirme. Gıybet için konuşulan kişinin orada olmadığı ve olumsuz anıldığı anlaşılmalı.',
   'Gündelik selamlaşma, iş konuşması ve zararsız sohbet mâlâya’nî sayılmaz; boş sözü yalnızca belirgin ve uzun olduğunda işaretle.',
   'note: Türkçe, tek cümle, neden bu âfete girdiğini somut söyle; vaaz verme, suçlama dili kullanma.',
+  BETTER_RULE,
   'Hiç yoksa boş liste döndür.',
 ].join('\n');
 
@@ -68,4 +74,26 @@ export async function findAfat(lines: { who: string; text: string; isMe: boolean
   const transcript = lines.map((l, i) => `${i}. ${l.isMe ? 'Sen' : l.who}: ${l.text}`).join('\n');
   const r = await askJson<{ findings: AfetFinding[] }>(SYSTEM, transcript, SCHEMA, 'medium');
   return r.findings.filter((f) => lines[f.line]?.isMe && afetById(f.afet));
+}
+
+const BETTER_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['items'],
+  properties: {
+    items: {
+      type: 'array',
+      items: { type: 'object', additionalProperties: false, required: ['i', 'better'], properties: { i: { type: 'integer' }, better: { type: 'string' } } },
+    },
+  },
+};
+
+// The better wording for findings saved before it was asked for.
+export async function betterWordings(rows: { afet: string; text: string; note: string }[]): Promise<{ i: number; better: string }[]> {
+  const r = await askJson<{ items: { i: number; better: string }[] }>(
+    `Kullanıcının dilin âfetlerine giren cümleleri, her birinin âfeti ve nedeniyle verilir. Her biri için ${BETTER_RULE}`,
+    rows.map((x, i) => `${i}. [${afetById(x.afet)?.name ?? x.afet}] "${x.text}" (${x.note})`).join('\n'),
+    BETTER_SCHEMA,
+  );
+  return r.items.filter((t) => rows[t.i] && t.better.trim());
 }

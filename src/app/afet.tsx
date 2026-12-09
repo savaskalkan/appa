@@ -77,6 +77,12 @@ export default function Afet() {
               <PlayButton player={player} lineId={i.lineId} />
             </Row>
             <Muted style={{ lineHeight: 19, color: colors.text2 }}>{i.note}</Muted>
+            {i.better ? (
+              <View style={s.better}>
+                <Text style={s.betterLabel}>BÖYLE DESEYDİN</Text>
+                <Text style={s.betterText}>{i.better}</Text>
+              </View>
+            ) : null}
             <Row style={{ justifyContent: 'space-between' }}>
               <Pressable accessibilityRole="link" onPress={() => router.push(`/conversation/${i.conversationId}`)} style={{ flex: 1 }} hitSlop={6}>
                 <Muted numberOfLines={1}>
@@ -98,6 +104,9 @@ const s = StyleSheet.create({
   h: { color: colors.text, fontFamily: fonts.semi, fontSize: 17 },
   link: { color: colors.accent, fontFamily: fonts.semi, fontSize: 14 },
   quote: { color: colors.text, fontFamily: fonts.displaySemi, fontSize: 17, lineHeight: 23 },
+  better: { gap: 4, padding: 12, borderRadius: 14, backgroundColor: colors.raised, borderLeftWidth: 3, borderLeftColor: colors.mint },
+  betterLabel: { color: colors.mint, fontFamily: fonts.bold, fontSize: 11, letterSpacing: 0.8 },
+  betterText: { color: colors.text, fontFamily: fonts.medium, fontSize: 15, lineHeight: 21 },
   dismiss: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, backgroundColor: colors.raised },
   dismissText: { color: colors.text2, fontFamily: fonts.semi, fontSize: 13 },
 });

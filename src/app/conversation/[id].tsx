@@ -97,6 +97,7 @@ export default function Conversation() {
                 >
                   <Text style={s.afetName}>{afetById(f.afet)?.name}</Text>
                   <Text style={s.afetNote} numberOfLines={2}>{f.note}</Text>
+                  {f.better ? <Text style={s.afetBetter}>Böyle deseydin: {f.better}</Text> : null}
                 </Pressable>
               ))}
             </View>
@@ -116,4 +117,5 @@ const s = StyleSheet.create({
   afet: { marginTop: 8, padding: 10, borderRadius: 12, backgroundColor: '#2A1C18', borderWidth: 1, borderColor: '#3A2620', gap: 2 },
   afetName: { color: colors.coral, fontFamily: fonts.bold, fontSize: 12 },
   afetNote: { color: colors.text2, fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
+  afetBetter: { color: colors.mint, fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, marginTop: 4 },
 });

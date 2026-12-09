@@ -64,12 +64,12 @@ export function afatByTimeOfDay(from: number, to: number, afet?: string) {
 }
 
 export type AfetInstance = {
-  id: number; afet: string; note: string; at: number; dismissed: number; text: string; lineId: number; conversationId: number; title: string | null;
+  id: number; afet: string; note: string; better: string | null; at: number; dismissed: number; text: string; lineId: number; conversationId: number; title: string | null;
 };
 
 export function afatInstances(from: number, to: number, afet: string, includeDismissed = false): AfetInstance[] {
   return db.getAllSync<AfetInstance>(
-    `SELECT a.id, a.afet, a.note, a.at, a.dismissed, u.text, a.utterance_id AS lineId, a.conversation_id AS conversationId, c.title
+    `SELECT a.id, a.afet, a.note, a.better, a.at, a.dismissed, u.text, a.utterance_id AS lineId, a.conversation_id AS conversationId, c.title
      FROM afat a JOIN utterances u ON u.id = a.utterance_id JOIN conversations c ON c.id = a.conversation_id
      WHERE a.afet = ? AND a.at >= ? AND a.at < ? ${includeDismissed ? '' : 'AND a.dismissed = 0'}
      ORDER BY a.at DESC LIMIT 100`,
@@ -79,14 +79,22 @@ export function afatInstances(from: number, to: number, afet: string, includeDis
 
 // utterance id → findings, for marking lines on the conversation screen.
 export function conversationAfat(conversationId: number) {
-  const rows = db.getAllSync<{ id: number; utterance_id: number; afet: string; note: string }>(
-    'SELECT id, utterance_id, afet, note FROM afat WHERE conversation_id = ? AND dismissed = 0',
+  const rows = db.getAllSync<{ id: number; utterance_id: number; afet: string; note: string; better: string | null }>(
+    'SELECT id, utterance_id, afet, note, better FROM afat WHERE conversation_id = ? AND dismissed = 0',
     [conversationId],
   );
   const map = new Map<number, typeof rows>();
   for (const r of rows) map.set(r.utterance_id, [...(map.get(r.utterance_id) ?? []), r]);
   return map;
 }
+
+// Open findings saved before the better wording was asked for, newest first.
+export const afatWithoutBetter = (limit = 30) =>
+  db.getAllSync<{ id: number; afet: string; note: string; text: string }>(
+    `SELECT a.id, a.afet, a.note, u.text FROM afat a JOIN utterances u ON u.id = a.utterance_id
+     WHERE a.dismissed = 0 AND a.better IS NULL ORDER BY a.at DESC LIMIT ?`,
+    [limit],
+  );
 
 export function afatTotal(since = Date.now() - 7 * DAY_MS, until = Number.MAX_SAFE_INTEGER) {
   return db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM afat WHERE dismissed = 0 AND at >= ? AND at < ?', [since, until])?.n ?? 0;

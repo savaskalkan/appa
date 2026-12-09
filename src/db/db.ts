@@ -42,6 +42,12 @@ CREATE TABLE IF NOT EXISTS afat (
 );
 CREATE INDEX IF NOT EXISTS afat_time ON afat(at);
 CREATE TABLE IF NOT EXISTS afat_runs (conversation_id INTEGER PRIMARY KEY, analyzed_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sentence_groups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, english TEXT, english_casual TEXT,
+  learned INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sentence_map (norm TEXT PRIMARY KEY, group_id INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS sentence_map_group ON sentence_map(group_id);
 CREATE TABLE IF NOT EXISTS word_clarity (word TEXT PRIMARY KEY, unclear INTEGER NOT NULL, last_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS diction_words (word TEXT PRIMARY KEY, seen INTEGER NOT NULL DEFAULT 0, low INTEGER NOT NULL DEFAULT 0, last_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS chat_threads (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
@@ -70,6 +76,7 @@ addColumn('utterances', 'confidence', 'REAL');
 addColumn('notes', 'todo', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('notes', 'due_at', 'INTEGER');
 addColumn('notes', 'done_at', 'INTEGER');
+addColumn('afat', 'better', 'TEXT');
 
 const listeners = new Set<() => void>();
 

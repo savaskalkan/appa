@@ -18,6 +18,16 @@ export const voiceprints = () =>
 
 export const hasVoiceprint = (label: string) => !!db.getFirstSync('SELECT label FROM voiceprints WHERE label = ?', [label]);
 
+// Removes a person and their voiceprint. Their conversations stay; their lines become an unnamed speaker.
+export function deletePerson(personId: number) {
+  db.withTransactionSync(() => {
+    db.runSync('UPDATE tracks SET person_id = NULL WHERE person_id = ?', [personId]);
+    db.runSync('DELETE FROM voiceprints WHERE label = ?', [`person:${personId}`]);
+    db.runSync('DELETE FROM people WHERE id = ?', [personId]);
+  });
+  notify();
+}
+
 export function markIdentified(recordingId: string, error: string | null) {
   db.runSync('INSERT OR REPLACE INTO recording_identity (recording_id, done_at, error) VALUES (?, ?, ?)', [recordingId, Date.now(), error]);
   notify();

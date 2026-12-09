@@ -2,6 +2,7 @@
 import { db, notify } from './db';
 import { CONVERSATION_GAP_MS, Utterance, guessMe } from '../services/transcript';
 import { extractPhrases } from '../services/phrases';
+import { GroupPlan } from '../services/sentences-core';
 import { personPalette } from '../theme';
 
 export function addRecording(id: string, uri: string, startedAt: number, durationMs: number, source: 'live' | 'device') {
@@ -198,32 +199,53 @@ export function toggleNote(id: number) {
   notify();
 }
 
-export function saveTranslations(rows: { kind: string; norm: string; english: string; casual: string }[]) {
+// Stores Claude's corrected sentence groups; a sentence I had marked learned marks its group learned.
+export function saveSentenceGroups(items: { norm: string }[], plan: GroupPlan) {
   db.withTransactionSync(() => {
-    for (const r of rows) {
-      db.runSync('UPDATE phrases SET english = ?, english_casual = ? WHERE kind = ? AND norm = ?', [r.english, r.casual, r.kind, r.norm]);
+    const ids = new Map<string, number>();
+    for (const c of plan.created) {
+      const r = db.runSync('INSERT INTO sentence_groups (text, english, english_casual, created_at) VALUES (?, ?, ?, ?)', [
+        c.text, c.english || null, c.casual || null, Date.now(),
+      ]);
+      ids.set(c.key, r.lastInsertRowId);
+    }
+    for (const a of plan.assign) {
+      const groupId = 'id' in a.ref ? a.ref.id : ids.get(a.ref.key)!;
+      const norm = items[a.index].norm;
+      db.runSync('INSERT OR REPLACE INTO sentence_map (norm, group_id) VALUES (?, ?)', [norm, groupId]);
+      db.runSync(
+        "UPDATE sentence_groups SET learned = 1 WHERE id = ? AND EXISTS (SELECT 1 FROM phrases WHERE kind = 'sentence' AND norm = ? AND learned = 1)",
+        [groupId, norm],
+      );
     }
   });
   notify();
 }
 
-export function setPhraseLearned(kind: string, norm: string, learned: boolean) {
-  db.runSync('UPDATE phrases SET learned = ? WHERE kind = ? AND norm = ?', [learned ? 1 : 0, kind, norm]);
+export function setSentenceLearned(groupId: number, learned: boolean) {
+  db.runSync('UPDATE sentence_groups SET learned = ? WHERE id = ?', [learned ? 1 : 0, groupId]);
   notify();
 }
 
 // Replaces a conversation's open findings; ones I marked as wrong stay dismissed and are not re-added.
-export function saveAfat(conversationId: number, findings: { utteranceId: number; afet: string; note: string; at: number }[]) {
+export function saveAfat(conversationId: number, findings: { utteranceId: number; afet: string; note: string; better: string; at: number }[]) {
   db.withTransactionSync(() => {
     db.runSync('DELETE FROM afat WHERE conversation_id = ? AND dismissed = 0', [conversationId]);
     for (const f of findings) {
       const dismissed = db.getFirstSync('SELECT id FROM afat WHERE utterance_id = ? AND afet = ? AND dismissed = 1', [f.utteranceId, f.afet]);
       if (dismissed) continue;
-      db.runSync('INSERT INTO afat (conversation_id, utterance_id, afet, note, at) VALUES (?, ?, ?, ?, ?)', [
-        conversationId, f.utteranceId, f.afet, f.note, f.at,
+      db.runSync('INSERT INTO afat (conversation_id, utterance_id, afet, note, better, at) VALUES (?, ?, ?, ?, ?, ?)', [
+        conversationId, f.utteranceId, f.afet, f.note, f.better || null, f.at,
       ]);
     }
     db.runSync('INSERT OR REPLACE INTO afat_runs (conversation_id, analyzed_at) VALUES (?, ?)', [conversationId, Date.now()]);
+  });
+  notify();
+}
+
+export function saveAfatBetter(rows: { id: number; better: string }[]) {
+  db.withTransactionSync(() => {
+    for (const r of rows) db.runSync('UPDATE afat SET better = ? WHERE id = ?', [r.better, r.id]);
   });
   notify();
 }

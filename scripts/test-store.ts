@@ -2,12 +2,13 @@
 import { addCoachTasks, reprocessAllRecordings, addNote, deleteNotes, notesToTodos, toggleNote } from '../src/db/store';
 import { setKv } from '../src/db/db';
 import { coachTasks, habitTrend, missingReportDays, myInterruptions, reportScores, saveReport } from '../src/db/reports';
-import { addRecording, relinkRecordings, ingestTranscript, setTrackMe, createPerson, setTrackPerson, saveEnrichment, saveAfat, dismissAfat } from '../src/db/store';
+import { addRecording, relinkRecordings, ingestTranscript, setTrackMe, createPerson, setTrackPerson, saveEnrichment, saveAfat, dismissAfat, saveSentenceGroups, setSentenceLearned } from '../src/db/store';
+import { planGroups } from '../src/services/sentences-core';
 import { afatByPerson, afatByTimeOfDay, afatCounts, afatInstances, afatPerDay, afatTotal, conversationAfat, conversationsForAfat } from '../src/db/queries-afat';
 import { conversationsBetween, conversationLines, dayStats, dayTimeline, personReport, rankedPhrases, speechStats, notes } from '../src/db/queries';
 import type { Utterance } from '../src/services/transcript';
 import { recordDictionWords, weakWords } from '../src/db/diction';
-import { dayStart, lineAudio, linesForQuestion, myWords, mySpeakingDays, processingStatus, todos } from '../src/db/queries';
+import { dayStart, groupedSentences, lineAudio, linesForQuestion, myWords, mySpeakingDays, processingStatus, sentencesOfDay, sentencesToGroup, todos } from '../src/db/queries';
 
 const fail = (m: string, v?: unknown) => { console.error('FAIL', m, JSON.stringify(v)); process.exit(1); };
 const u = (speaker: number, s: number, e: number, text: string): Utterance => ({ speaker, startMs: s * 1000, endMs: e * 1000, text, words: text.split(' ').length, pauseMs: 0, fillers: {}, confidence: 0.9, unclear: text.includes('Bunu') ? ['bitiririz'] : [] });
@@ -171,15 +172,30 @@ if (ht.length !== 3 || ht[2].counts.words !== todayWords || ht[0].counts.words !
 if (missingReportDays(dayStart(T) + 3 * 86400_000).length !== 0) fail('report exists for the day I spoke');
 
 // ---- Voiceprint labels: only a matched voice is me; a matched person is named; reprocess starts over ----
-const kamil = createPerson('Kamil');
+const kamil = createPerson('Elif');
 addRecording('v1', 'file:///v1.ogg', T + 10_800_000, 60_000, 'device');
 ingestTranscript('v1', T + 10_800_000, [u(0, 0, 30, 'Uzun konuşan arkadaşım.'), u(1, 31, 33, 'Kısa ben.')], new Map([[0, `person:${kamil}`], [1, 'me']]));
 const v1 = conversationLines(conversationsBetween(T + 10_700_000, T + 10_900_000)[0].id);
-if (v1[0].speaker.name !== 'Kamil' || !v1[1].speaker.isMe) fail('labels set me and person', v1.map((l) => l.speaker));
+if (v1[0].speaker.name !== 'Elif' || !v1[1].speaker.isMe) fail('labels set me and person', v1.map((l) => l.speaker));
 addRecording('v2', 'file:///v2.ogg', T + 14_400_000, 60_000, 'device');
 ingestTranscript('v2', T + 14_400_000, [u(0, 0, 30, 'Sadece başkası konuşuyor.')], new Map([[0, 'SPEAKER_01']]));
 if (conversationLines(conversationsBetween(T + 14_300_000, T + 14_500_000)[0].id)[0].speaker.isMe) fail('unmatched single voice is not me');
+// Sentences: the same thing said two ways is corrected and counted as one group.
+addRecording('rs', 'file:///rs.ogg', T + 2 * 3600_000, 60_000, 'live');
+ingestTranscript('rs', T + 2 * 3600_000, [u(0, 0, 4, 'Hemen kontrol ediyorum bir saniye.')]);
+const toGroup = sentencesToGroup();
+if (toGroup.map((r) => r.norm).sort().join('|') !== 'bir saniye hemen bakıyorum|hemen kontrol ediyorum bir saniye') fail('sentences to group', toGroup);
+const plan = planGroups(toGroup.length, toGroup.map((_, i) => ({ i, group: 'n1', corrected: 'Bir saniye, hemen bakıyorum.', english: 'One sec, I will check.', casual: 'Hang on.' })), new Set());
+saveSentenceGroups(toGroup, plan);
+if (sentencesToGroup().length) fail('grouped sentences leave the queue');
+const all = groupedSentences();
+if (all.length !== 1 || all[0].count !== 4 || all[0].variants !== 2 || all[0].english !== 'One sec, I will check.') fail('one group counted together', all);
+const day = sentencesOfDay(dayStart(T));
+if (day.length !== 1 || day[0].count !== 4 || day[0].said.length !== 2 || day[0].text !== 'Bir saniye, hemen bakıyorum.') fail('day groups', day);
+setSentenceLearned(day[0].groupId!, true);
+if (!groupedSentences()[0].learned) fail('group learned');
+
 reprocessAllRecordings();
-if (conversationsBetween(0, Number.MAX_SAFE_INTEGER).length || processingStatus().files !== 7) fail('reprocess clears and queues all', processingStatus());
+if (conversationsBetween(0, Number.MAX_SAFE_INTEGER).length || processingStatus().files !== 8) fail('reprocess clears and queues all', processingStatus());
 
 console.log('store ok:', convs.length, 'conversations,', top.length, 'sentences, interruptions', rep.interruptions);

@@ -1,9 +1,11 @@
 // Background work, one step at a time: transcribe new recordings, enrich finished conversations,
-// translate my frequent phrases, back up to the cloud. Each step is skipped when its key is missing.
-import { conversation, conversationLines, conversationsToEnrich, pendingRecordings, phrasesToTranslate } from '../db/queries';
-import { ingestTranscript, saveAfat, saveEnrichment, saveTranslations, setRecordingStatus } from '../db/store';
-import { conversationsForAfat } from '../db/queries-afat';
-import { findAfat } from './afat';
+// correct and group my sentences, back up to the cloud. Each step is skipped when its key is missing.
+import { conversation, conversationLines, conversationsToEnrich, pendingRecordings, sentenceGroups, sentencesToGroup } from '../db/queries';
+import { ingestTranscript, saveAfat, saveAfatBetter, saveEnrichment, saveSentenceGroups, setRecordingStatus } from '../db/store';
+import { afatWithoutBetter, conversationsForAfat } from '../db/queries-afat';
+import { betterWordings, findAfat } from './afat';
+import { groupSentences } from './sentences';
+import { candidateGroups, planGroups } from './sentences-core';
 import { analyzePendingVoiceMood } from './voicemood';
 import { JobError, identifyPending, identifyTurns } from './voiceid';
 import { hasVoiceprint, markIdentified } from '../db/store-voice';
@@ -45,7 +47,7 @@ export async function runPipeline() {
       if (secret('pyannote')) await identifyPending().catch((e) => reportError('Ses izi', e));
       await enrich();
       await analyzeAfat();
-      await translate();
+      await groupMySentences();
       if (backupConfigured()) await runBackup().catch((e) => reportError('Yedek', e));
     } while (again);
   } finally {
@@ -136,7 +138,19 @@ async function analyzeAfat() {
     const lines = conversationLines(id);
     try {
       const found = await findAfat(lines.map((l) => ({ who: l.speaker.name, text: l.text, isMe: l.speaker.isMe })));
-      saveAfat(id, found.map((f) => ({ utteranceId: lines[f.line].id, afet: f.afet, note: f.note, at: lines[f.line].at })));
+      saveAfat(id, found.map((f) => ({ utteranceId: lines[f.line].id, afet: f.afet, note: f.note, better: f.better, at: lines[f.line].at })));
+    } catch (e) {
+      reportError('Dilin âfetleri', e);
+      return;
+    }
+  }
+  for (let batch = 0; batch < 5; batch++) {
+    const rows = afatWithoutBetter();
+    if (!rows.length) return;
+    try {
+      const done = await betterWordings(rows);
+      if (!done.length) return;
+      saveAfatBetter(done.map((d) => ({ id: rows[d.i].id, better: d.better })));
     } catch (e) {
       reportError('Dilin âfetleri', e);
       return;
@@ -144,44 +158,20 @@ async function analyzeAfat() {
   }
 }
 
-const TRANSLATE_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['items'],
-  properties: {
-    items: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['i', 'english', 'casual'],
-        properties: { i: { type: 'integer' }, english: { type: 'string' }, casual: { type: 'string' } },
-      },
-    },
-  },
-};
-
-async function translate() {
+// Corrects my new sentences and groups the ones that mean the same thing (with their English), in batches.
+async function groupMySentences() {
   if (!secret('anthropic')) return;
   for (let batch = 0; batch < 10; batch++) {
-    const rows = phrasesToTranslate();
-    if (!rows.length || !(await translateBatch(rows))) return;
-  }
-}
-
-async function translateBatch(rows: { kind: string; norm: string; text: string }[]): Promise<boolean> {
-  try {
-    const r = await askJson<{ items: { i: number; english: string; casual: string }[] }>(
-      'Türkçe gündelik konuşma ifadelerini İngilizceye çevir. english: doğal ve doğru karşılık. ' +
-        'casual: günlük konuşmada daha samimi bir alternatif. Kelime kelime değil, anlamca çevir.',
-      rows.map((p, i) => `${i}. ${p.text}`).join('\n'),
-      TRANSLATE_SCHEMA,
-    );
-    const done = r.items.filter((t) => rows[t.i]);
-    saveTranslations(done.map((t) => ({ kind: rows[t.i].kind, norm: rows[t.i].norm, english: t.english, casual: t.casual })));
-    return done.length > 0;
-  } catch (e) {
-    reportError('Çeviri', e); // retried on the next run
-    return false;
+    const rows = sentencesToGroup();
+    if (!rows.length) return;
+    try {
+      const offered = candidateGroups(rows, sentenceGroups());
+      const plan = planGroups(rows.length, await groupSentences(rows, offered), new Set(offered.map((g) => g.id)));
+      if (!plan.assign.length) return;
+      saveSentenceGroups(rows, plan);
+    } catch (e) {
+      reportError('Cümleler', e); // retried on the next run
+      return;
+    }
   }
 }

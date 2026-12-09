@@ -16,13 +16,13 @@ if (pickClips(lines, 3, 12_000).some((c) => c.durationMs < 12_000)) fail('minimu
 if (weightedMean([{ value: 80, weight: 1 }, { value: 50, weight: 3 }, { value: null, weight: 9 }]) !== 58) fail('weighted mean');
 if (weightedMean([]) !== null) fail('empty mean');
 
-// A small day: a talk with Kamil (conversation 1) and a TV playing alone (conversation 2).
+// A small day: a talk with Deniz (conversation 1) and a TV playing alone (conversation 2).
 const T = new Date(2026, 11, 3, 12, 0).getTime();
 const l = (s: number, e: number, isMe: boolean, who: string, text: string, conversationId = 1): DayLine => ({ at: T + s * 1000, endAt: T + e * 1000, isMe, who, text, conversationId });
 const day: DayLine[] = [
-  l(0, 60, false, 'Kamil', 'Fiyatı iki yüz binin üstünde çıkardım, ne diyorsun bu konuda?'),
+  l(0, 60, false, 'Deniz', 'Hafta sonu için bir plan yaptın mı, ne diyorsun?'),
   l(61, 64, true, 'SEN', 'Sen nasıl dersen kanka.'),
-  l(65, 70, false, 'Kamil', 'Sen bilirsin değil kardeşim, net ol.'),
+  l(65, 70, false, 'Deniz', 'Sen bilirsin değil kardeşim, net ol.'),
   l(71, 80, true, 'SEN', 'Yani şey, bilemedim ya. Siktir et, yarın bakarız?'),
   l(81, 82, true, 'SEN', 'Tamam.'),
   l(100, 400, false, 'Diğer', 'Haberlerde bugün ekonomi gündemi vardı ve uzun uzun anlatıldı.', 2),
@@ -31,9 +31,9 @@ const m = speechMetrics(day);
 if (m.myWords !== 13 || m.questions !== 1 || m.profanity !== 1) fail('words, questions, profanity', m);
 if (m.shortLinePct !== 33 || m.medianLineWords !== 4) fail('line lengths', m);
 if (!m.slang.some(([w]) => w === 'kanka') || !m.hedges.some(([w]) => w === 'bilemedim')) fail('slang and hedges', m);
-if (m.partners.length !== 1 || m.partners[0][0] !== 'Kamil') fail('TV not counted as a partner', m.partners);
+if (m.partners.length !== 1 || m.partners[0][0] !== 'Deniz') fail('TV not counted as a partner', m.partners);
 const tr = transcriptForReport(day);
-if (tr.total !== 1 || tr.text.includes('Haberlerde') || !tr.text.includes('Kamil: Sen bilirsin değil kardeşim')) fail('transcript keeps my conversations only', tr);
+if (tr.total !== 1 || tr.text.includes('Haberlerde') || !tr.text.includes('Deniz: Sen bilirsin değil kardeşim')) fail('transcript keeps my conversations only', tr);
 if (transcriptForReport(day, 10).kept !== 0) fail('budget respected');
 
 const prompt = reportPrompt({
@@ -43,7 +43,7 @@ const prompt = reportPrompt({
   diction: { clips: 4, seconds: 61, accuracy: 82, fluency: 76, overall: 79, lowWords: ['şöyle'], intonation: 6, stress: 7, pace: 5, coach: 'Hızlı.', errors: [],
     tone: [{ at: '20:18', emotion: 'kararlı', tension: 4, warmth: 5, energy: 6, note: 'Doğal ve coşkulu.' }] },
 });
-for (const part of ['157 kelime/dk', 'doğruluk 82', 'Gıybet', 'Yani demeden konuş (tamamlandı işaretlendi)', 'YENİ GÖREV HAKKI: en fazla 2', '20:18 ses tonu: kararlı', 'küfür: 1', 'Kamil: Sen bilirsin']) {
+for (const part of ['157 kelime/dk', 'doğruluk 82', 'Gıybet', 'Yani demeden konuş (tamamlandı işaretlendi)', 'YENİ GÖREV HAKKI: en fazla 2', '20:18 ses tonu: kararlı', 'küfür: 1', 'Deniz: Sen bilirsin']) {
   if (!prompt.includes(part)) fail(`prompt has "${part}"`, prompt);
 }
 
