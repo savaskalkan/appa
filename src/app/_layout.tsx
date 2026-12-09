@@ -29,6 +29,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right' }}>
         <Stack.Screen name="name-voice" options={{ presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.75] }} />
         <Stack.Screen name="assistant" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
+        <Stack.Screen name="cards" options={{ gestureEnabled: false }} />
       </Stack>
     </SafeAreaProvider>
   );

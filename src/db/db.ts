@@ -62,6 +62,10 @@ CREATE TABLE IF NOT EXISTS diction_sessions (
   overall REAL, accuracy REAL, fluency REAL, completeness REAL, words TEXT,
   intonation INTEGER, stress INTEGER, pace INTEGER, summary TEXT, tips TEXT, error TEXT
 );
+CREATE TABLE IF NOT EXISTS study_cards (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL UNIQUE, english TEXT NOT NULL, casual TEXT, better TEXT,
+  count INTEGER NOT NULL DEFAULT 0, learned INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+);
 `;
 
 export const db: SQLiteDatabase = openDatabaseSync('appa.db');

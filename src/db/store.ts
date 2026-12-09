@@ -227,6 +227,34 @@ export function setSentenceLearned(groupId: number, learned: boolean) {
   notify();
 }
 
+// ---- Swipe deck: my sentences with their English ----
+
+export type StudyCard = { text: string; english: string; casual?: string; better?: string; count?: number };
+
+// Importing a sentence again updates its English and count and keeps whether I learned it.
+export function importStudyCards(cards: StudyCard[]) {
+  db.withTransactionSync(() => {
+    for (const c of cards) {
+      db.runSync(
+        `INSERT INTO study_cards (text, english, casual, better, count, created_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(text) DO UPDATE SET english = excluded.english, casual = excluded.casual, better = excluded.better, count = excluded.count`,
+        [c.text, c.english, c.casual ?? null, c.better ?? null, c.count ?? 0, Date.now()],
+      );
+    }
+  });
+  notify();
+}
+
+export function setCardLearned(id: number, learned: boolean) {
+  db.runSync('UPDATE study_cards SET learned = ? WHERE id = ?', [learned ? 1 : 0, id]);
+  notify();
+}
+
+export function resetLearnedCards() {
+  db.runSync('UPDATE study_cards SET learned = 0');
+  notify();
+}
+
 // Replaces a conversation's open findings; ones I marked as wrong stay dismissed and are not re-added.
 export function saveAfat(conversationId: number, findings: { utteranceId: number; afet: string; note: string; better: string; at: number }[]) {
   db.withTransactionSync(() => {

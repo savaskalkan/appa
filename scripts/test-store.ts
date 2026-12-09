@@ -2,13 +2,13 @@
 import { addCoachTasks, reprocessAllRecordings, addNote, deleteNotes, notesToTodos, toggleNote } from '../src/db/store';
 import { setKv } from '../src/db/db';
 import { coachTasks, habitTrend, missingReportDays, myInterruptions, reportScores, saveReport } from '../src/db/reports';
-import { addRecording, relinkRecordings, ingestTranscript, setTrackMe, createPerson, setTrackPerson, saveEnrichment, saveAfat, dismissAfat, saveSentenceGroups, setSentenceLearned } from '../src/db/store';
+import { addRecording, relinkRecordings, ingestTranscript, setTrackMe, createPerson, setTrackPerson, saveEnrichment, saveAfat, dismissAfat, saveSentenceGroups, setSentenceLearned, importStudyCards, setCardLearned, resetLearnedCards } from '../src/db/store';
 import { planGroups } from '../src/services/sentences-core';
 import { afatByPerson, afatByTimeOfDay, afatCounts, afatInstances, afatPerDay, afatTotal, conversationAfat, conversationsForAfat } from '../src/db/queries-afat';
 import { conversationsBetween, conversationLines, dayStats, dayTimeline, personReport, rankedPhrases, speechStats, notes } from '../src/db/queries';
 import type { Utterance } from '../src/services/transcript';
 import { recordDictionWords, weakWords } from '../src/db/diction';
-import { dayStart, groupedSentences, lineAudio, linesForQuestion, myWords, mySpeakingDays, processingStatus, sentencesOfDay, sentencesToGroup, todos } from '../src/db/queries';
+import { dayStart, groupedSentences, lineAudio, linesForQuestion, myWords, mySpeakingDays, processingStatus, sentencesOfDay, sentencesToGroup, studyCardCounts, studyCards, todos } from '../src/db/queries';
 
 const fail = (m: string, v?: unknown) => { console.error('FAIL', m, JSON.stringify(v)); process.exit(1); };
 const u = (speaker: number, s: number, e: number, text: string): Utterance => ({ speaker, startMs: s * 1000, endMs: e * 1000, text, words: text.split(' ').length, pauseMs: 0, fillers: {}, confidence: 0.9, unclear: text.includes('Bunu') ? ['bitiririz'] : [] });
@@ -194,6 +194,17 @@ const day = sentencesOfDay(dayStart(T));
 if (day.length !== 1 || day[0].count !== 4 || day[0].said.length !== 2 || day[0].text !== 'Bir saniye, hemen bakıyorum.') fail('day groups', day);
 setSentenceLearned(day[0].groupId!, true);
 if (!groupedSentences()[0].learned) fail('group learned');
+
+// Swipe deck: most said first; a re-import updates the English and keeps what I learned.
+importStudyCards([{ text: 'Bir bakayım.', english: 'Let me check.', count: 5 }, { text: 'Aynen öyle.', english: 'Exactly.', count: 9 }]);
+importStudyCards([{ text: 'Bir bakayım.', english: 'Hold on, let me check.', count: 6 }]);
+const deck = studyCards();
+if (deck.map((c) => c.text).join('|') !== 'Aynen öyle.|Bir bakayım.' || deck[1].english !== 'Hold on, let me check.') fail('deck order and update', deck);
+setCardLearned(deck[0].id, true);
+importStudyCards([{ text: 'Aynen öyle.', english: 'Exactly.', count: 9 }]);
+if (studyCards().length !== 1 || studyCardCounts().learned !== 1) fail('learned survives re-import', studyCardCounts());
+resetLearnedCards();
+if (studyCards().length !== 2) fail('reset learned');
 
 reprocessAllRecordings();
 if (conversationsBetween(0, Number.MAX_SAFE_INTEGER).length || processingStatus().files !== 8) fail('reprocess clears and queues all', processingStatus());

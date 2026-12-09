@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Card, Dot, ListLink, Muted, Row, Screen, Title, formatDuration } from '../../components/ui';
 import { useQuery } from '../../db/db';
-import { moodSplit, myTalkByDay, speechStats } from '../../db/queries';
+import { moodSplit, myTalkByDay, speechStats, studyCardCounts } from '../../db/queries';
 import { translatedPhraseCount } from '../../db/queries-people';
 import { afatTotal } from '../../db/queries-afat';
 import { energyByDay, voiceMoodSplit } from '../../db/store-voicemood';
@@ -24,6 +24,7 @@ export default function Insights() {
   const moods = useQuery(() => moodSplit());
   const speech = useQuery(() => speechStats());
   const translated = useQuery(() => translatedPhraseCount());
+  const cards = useQuery(studyCardCounts);
   const afat = useQuery(() => afatTotal());
   const voice = useQuery(() => voiceMoodSplit());
   const energy = useQuery(() => energyByDay());
@@ -118,6 +119,11 @@ export default function Insights() {
         title="Kendi cümlelerinle İngilizce"
         subtitle={translated ? `${translated} ifade İngilizcesiyle hazır` : 'En çok kurduğun cümleler ve İngilizceleri'}
         onPress={() => router.push('/phrases')}
+      />
+      <ListLink
+        title="Cümle kartları"
+        subtitle={cards.total ? `${cards.total - cards.learned} kart kaldı · sağa öğrendim, sola tekrar` : 'Cümlelerini kaydırarak öğren'}
+        onPress={() => router.push('/cards')}
       />
       <ListLink
         title="Diksiyon koçu"

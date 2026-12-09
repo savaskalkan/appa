@@ -385,6 +385,13 @@ export const sentencesToGroup = (limit = 40) =>
 
 export const sentenceGroups = () => db.getAllSync<{ id: number; text: string }>('SELECT id, text FROM sentence_groups');
 
+// Swipe deck: cards not learned yet, most said first.
+export type CardRow = { id: number; text: string; english: string; casual: string | null; better: string | null; count: number };
+export const studyCards = () =>
+  db.getAllSync<CardRow>('SELECT id, text, english, casual, better, count FROM study_cards WHERE learned = 0 ORDER BY count DESC, id');
+export const studyCardCounts = () =>
+  db.getFirstSync<{ total: number; learned: number }>('SELECT COUNT(*) AS total, COALESCE(SUM(learned), 0) AS learned FROM study_cards') ?? { total: 0, learned: 0 };
+
 // ---- Notes and search ----
 
 export type NoteRow = { id: number; text: string; created_at: number; done: number; source: string; due_at: number | null };
