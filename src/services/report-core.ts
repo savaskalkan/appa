@@ -45,6 +45,7 @@ export type DailyReport = {
   strengths?: Strength[];
   areas: Area[];
   tasks: string[];
+  progress?: string[];
   diction: DictionDay | null;
 };
 
@@ -226,9 +227,10 @@ const STRING_LIST = { type: 'array', items: { type: 'string' } };
 export const REPORT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['summary', 'followUp', 'strengths', 'areas', 'tasks'],
+  required: ['summary', 'followUp', 'progress', 'strengths', 'areas', 'tasks'],
   properties: {
     summary: { type: 'string' },
+    progress: STRING_LIST,
     followUp: { type: 'string' },
     strengths: {
       type: 'array',
@@ -271,6 +273,7 @@ export const REPORT_SYSTEM = [
   'strengths: 4-6 güçlü özellik; trait kısa bir ad ve bir cümlelik açıklama, quote onu gösteren birebir cümlesi.',
   'tasks: yalnızca YENİ görevler; sayısı "YENİ GÖREV HAKKI"nı geçmesin (hak 0 ise boş liste). Açık görevleri tekrar yazma. Her görev ölçülebilir olsun ve sonraki günlerin kayıtlarından kontrol edilebilsin.',
   'followUp: mevcut görevlere bugün ne kadar uyduğunu 1-3 cümleyle, mümkünse örnek cümleyle değerlendir; görev yoksa boş.',
+  'GİDİŞAT bölümü bugünün ölçümlerini önceki günlerle karşılaştırır. Bugünü bu sayılara göre yorumla: ilerleme ve gerilemeyi summary\'de ve ilgili alanların verdict\'inde sayıyla belirt. progress: en önemli 3-6 değişim, her biri tek satır, önceki ve bugünkü sayıyla ve iyi mi kötü mü olduğuyla (örnek: "Dolgu 100 kelimede 2,6 → 1,9: iyileşme"). Konuşma süresi çok farklıysa sayıların buna bağlı olabileceğini hesaba kat. GİDİŞAT boşsa progress boş liste.',
   'summary: günün 2-3 cümlelik özeti. "Sen" diye, Türkçe, açık yaz; emoji, terapi jargonu ve uydurma yok. Altı alanın altısını da areas içinde ver.',
 ].join(' ');
 
@@ -287,6 +290,7 @@ export type ReportInputs = {
   taskRoom: number; // how many new tasks fit under the open-task limit
   transcript: { text: string; kept: number; total: number };
   diction: DictionDay | null;
+  trend: string[]; // the day's metrics against the days before (trendLines)
 };
 
 const list = (xs: [string, number][]) => (xs.length ? xs.map(([w, n]) => `${w} ${n}`).join(', ') : 'yok');
@@ -319,6 +323,9 @@ export function reportPrompt(i: ReportInputs): string {
       : '- Ses ölçümü yok' + (d?.errors.length ? ` (${d.errors[0]})` : ''),
     `- Sürekli zorlandığı kelimeler: ${i.weakWords.join(', ') || 'yok'}`,
     '',
+    'GİDİŞAT (bugün ile önceki günler; sadece konuştuğu günler):',
+    ...(i.trend.length ? i.trend : ['- Önceki gün verisi yok']),
+    '',
     'DİLİN ÂFETLERİ TESPİTLERİ:',
     ...(i.afat.length ? i.afat.map((a) => `- ${a.name}: "${a.text}" (${a.note})`) : ['- Tespit yok']),
     '',
@@ -333,13 +340,14 @@ export function reportPrompt(i: ReportInputs): string {
 
 const clean = (v: unknown) => (Array.isArray(v) ? v.map(String).map((s) => s.trim()).filter(Boolean) : []);
 
-type RawReport = { summary: string; followUp: string; strengths?: Strength[]; areas: Area[]; tasks: string[] };
+type RawReport = { summary: string; followUp: string; progress?: string[]; strengths?: Strength[]; areas: Area[]; tasks: string[] };
 
 // Keeps the six areas in a fixed order and scores within 0-10, whatever the model returned.
-export function normalizeReport(r: RawReport): Pick<DailyReport, 'summary' | 'followUp' | 'strengths' | 'areas' | 'tasks'> {
+export function normalizeReport(r: RawReport): Pick<DailyReport, 'summary' | 'followUp' | 'progress' | 'strengths' | 'areas' | 'tasks'> {
   return {
     summary: r.summary.trim(),
     followUp: r.followUp.trim(),
+    progress: clean(r.progress).slice(0, 6),
     strengths: (r.strengths ?? []).filter((s) => s.trait?.trim()).slice(0, 6).map((s) => ({ trait: s.trait.trim(), quote: (s.quote ?? '').trim() })),
     areas: AREA_KEYS.map((key) => {
       const a = r.areas.find((x) => x.key === key);
@@ -356,4 +364,52 @@ export function normalizeReport(r: RawReport): Pick<DailyReport, 'summary' | 'fo
     }),
     tasks: clean(r.tasks).slice(0, 5),
   };
+}
+
+// ---- Day metrics: kept for every day I spoke, compared with the days before in the report ----
+
+export type DayMetrics = {
+  day: number; minutes: number; words: number; variety: number; wpm: number; fillersPer100: number;
+  slang: number; profanity: number; questions: number; interruptions: number; shortLinePct: number; afat: number;
+  accuracy: number | null; fluency: number | null; intonation: number | null; scores: Partial<Record<AreaKey, number>>;
+};
+
+const per1000 = (n: number, m: DayMetrics) => (m.words ? (1000 * n) / m.words : 0);
+
+// The daily metrics, in the order the report's text and chart show them. short: the chart's chip.
+export type Metric = { key: string; label: string; short: string; value: (m: DayMetrics) => number | null | undefined; lowerIsBetter?: boolean };
+export const METRICS: Metric[] = [
+  { key: 'minutes', label: 'Konuşma süresi (dk)', short: 'Süre', value: (m) => m.minutes },
+  { key: 'words', label: 'Kelime', short: 'Kelime', value: (m) => m.words },
+  { key: 'variety', label: 'Kelime çeşitliliği', short: 'Çeşitlilik', value: (m) => m.variety },
+  { key: 'wpm', label: 'Hız (kelime/dk)', short: 'Hız', value: (m) => m.wpm },
+  { key: 'fillers', label: 'Dolgu (100 kelimede)', short: 'Dolgu', value: (m) => m.fillersPer100, lowerIsBetter: true },
+  { key: 'slang', label: 'Hitap ve argo (1000 kelimede)', short: 'Argo', value: (m) => per1000(m.slang, m), lowerIsBetter: true },
+  { key: 'profanity', label: 'Küfür (1000 kelimede)', short: 'Küfür', value: (m) => per1000(m.profanity, m), lowerIsBetter: true },
+  { key: 'questions', label: 'Soru (1000 kelimede)', short: 'Soru', value: (m) => per1000(m.questions, m) },
+  { key: 'interruptions', label: 'Söz kesme', short: 'Söz kesme', value: (m) => m.interruptions, lowerIsBetter: true },
+  { key: 'short', label: '1-2 kelimelik satır (%)', short: 'Kısa satır', value: (m) => m.shortLinePct, lowerIsBetter: true },
+  { key: 'afat', label: 'Dilin âfetleri tespiti', short: 'Âfetler', value: (m) => m.afat, lowerIsBetter: true },
+  { key: 'accuracy', label: 'Azure doğruluk', short: 'Doğruluk', value: (m) => m.accuracy },
+  { key: 'fluency', label: 'Azure akıcılık', short: 'Akıcılık', value: (m) => m.fluency },
+  { key: 'intonation', label: 'Tonlama (/10)', short: 'Tonlama', value: (m) => m.intonation },
+  ...AREA_KEYS.map((k) => ({ key: `score:${k}`, label: `${AREA_TITLE[k]} puanı (/10)`, short: AREA_TITLE[k], value: (m: DayMetrics) => m.scores[k] })),
+];
+
+export const fmt = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
+
+// One line per metric: the day, the last earlier day that has it, and the average of the earlier days.
+export function trendLines(today: DayMetrics, before: DayMetrics[]): string[] {
+  const past = [...before].sort((a, b) => b.day - a.day);
+  const out: string[] = [];
+  for (const r of METRICS) {
+    const values = past.map(r.value).filter((v): v is number => typeof v === 'number');
+    if (!values.length) continue;
+    const t = r.value(today);
+    const avg = values.reduce((a, v) => a + v, 0) / values.length;
+    out.push(
+      `- ${r.label}: bugün ${typeof t === 'number' ? fmt(t) : '-'} · bir önceki gün ${fmt(values[0])} · önceki ${values.length} gün ort. ${fmt(avg)}${r.lowerIsBetter ? ' (düşük olması iyi)' : ''}`,
+    );
+  }
+  return out;
 }

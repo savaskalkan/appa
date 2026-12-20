@@ -4,10 +4,10 @@ import { router } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { Back, Button, Card, Empty, Icon, Muted, Row, Screen, Stat, Title, icons } from '../components/ui';
 import { useQuery } from '../db/db';
-import { DAY_MS, SentenceItem, dayStart, groupedSentences, myWords, mySpeakingDays, sentencesOfDay } from '../db/queries';
+import { DAY_MS, SentenceItem, countedSentenceDays, dayStart, groupedSentences, myWords, sentenceDayCounted, sentencesOfDay } from '../db/queries';
 import { setSentenceLearned } from '../db/store';
 import { normalize } from '../services/phrases';
-import { runPipeline } from '../services/pipeline';
+import { countDaySentences } from '../services/sentences';
 import { secret } from '../services/settings';
 import { colors, fonts, radius } from '../theme';
 
@@ -60,18 +60,16 @@ function PhraseItem({ item }: { item: Item }) {
                 <Text style={s.actionText}>Dinle</Text>
               </Pressable>
             ) : null}
-            {item.groupId ? (
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: item.learned }}
-                accessibilityLabel="Öğrendim"
-                onPress={() => setSentenceLearned(item.groupId!, !item.learned)}
-                style={({ pressed }) => [s.action, item.learned && s.actionOn, pressed && { opacity: 0.6 }]}
-              >
-                <Icon d={icons.check} color={item.learned ? colors.onAccent : colors.text2} size={18} />
-                <Text style={[s.actionText, item.learned && { color: colors.onAccent }]}>Öğrendim</Text>
-              </Pressable>
-            ) : null}
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: item.learned }}
+              accessibilityLabel="Öğrendim"
+              onPress={() => setSentenceLearned(item.id, !item.learned)}
+              style={({ pressed }) => [s.action, item.learned && s.actionOn, pressed && { opacity: 0.6 }]}
+            >
+              <Icon d={icons.check} color={item.learned ? colors.onAccent : colors.text2} size={18} />
+              <Text style={[s.actionText, item.learned && { color: colors.onAccent }]}>Öğrendim</Text>
+            </Pressable>
           </Row>
         </View>
       </Row>
@@ -84,13 +82,14 @@ export default function Phrases() {
   const [from, setFrom] = useState(dayStart());
   const [hideLearned, setHideLearned] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [tried, setTried] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const hasKey = useQuery(() => !!secret('anthropic'));
-  const days = useQuery(mySpeakingDays);
+  const days = useQuery(countedSentenceDays);
+  const counted = useQuery(() => sentenceDayCounted(from));
   const today = dayStart();
   const vocab = useQuery(() => ({ day: myWords(from, from + DAY_MS), before: myWords(from - DAY_MS, from) }));
-  // "That day": the day's sentences, most said that day first. "All days": cumulative, with a per-day rate.
-  // Sentences meaning the same thing are one row; the count covers every way I said it.
+  // "That day": the day's sentences, most said that day first. "All days": every counted day, with a per-day rate.
+  // Sentences meaning the same thing are one row; the count covers every way I said it, even said wrong.
   const ranked: Item[] = useQuery(() =>
     mode === 'day'
       ? sentencesOfDay(from).map((r, i) => ({ ...r, rank: i + 1, countLabel: `${r.count} kez`, sub: `toplam ${r.total} · günde ${rate(r.total, days)}` }))
@@ -103,16 +102,19 @@ export default function Phrases() {
   const isToday = from >= today;
   const dayName = isToday ? 'bugün' : from === today - DAY_MS ? 'dün' : new Date(from).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
   const data = hideLearned ? ranked.filter((r) => !r.learned) : ranked;
-  const pending = rows.filter((r) => !r.english).length;
   const learned = rows.filter((r) => r.learned).length;
+  const spoke = vocab.day.total > 0;
 
-  const fetchTranslations = async () => {
+  // Claude reads all my lines of that day, writes each sentence correctly and counts every way I said it.
+  const count = async () => {
     setBusy(true);
+    setError(null);
     try {
-      await runPipeline();
+      await countDaySentences(from);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
-      setTried(true);
     }
   };
 
@@ -121,7 +123,7 @@ export default function Phrases() {
       <View>
         <Title style={{ fontSize: 30 }}>Kendi cümlelerinle İngilizce</Title>
         <Muted style={{ fontSize: 14, marginTop: 8, lineHeight: 20 }}>
-          Kurduğun tam cümlelerin düzeltilmiş hâli, en çoktan aza. Aynı şeyi farklı sözlerle söylediğin cümleler tek sayılır.{learned ? ` ${learned} tanesini öğrendin.` : ''}
+          Kurduğun cümlelerin düzeltilmiş hâli, en çoktan aza. Aynı şeyi farklı sözlerle, yarım ya da yanlış söylediğin hâller tek cümle sayılır.{learned ? ` ${learned} tanesini öğrendin.` : ''}
         </Muted>
       </View>
 
@@ -165,22 +167,26 @@ export default function Phrases() {
         </Pressable>
       ) : null}
 
-      {pending ? (
+      {mode === 'day' && spoke && (!counted || isToday) ? (
         <Card tone="raised">
           <Muted style={{ color: colors.text2, lineHeight: 19 }}>
             {!hasKey
-              ? `${pending} cümle düzeltme bekliyor. Bunun için Ayarlar'a Claude anahtarını eklemen gerekiyor.`
-              : tried && !busy
-                ? `${pending} cümle hâlâ düzeltilmedi. İnternet bağlantını kontrol edip yeniden dene.`
-                : `${pending} cümle düzeltme bekliyor. Arka planda gelir; beklemek istemezsen şimdi al.`}
+              ? "Cümleleri düzeltip saymak için Ayarlar'a Claude anahtarını eklemen gerekiyor."
+              : counted
+                ? 'Bugünün cümleleri sayıldı. Gün içinde yeni konuşmalar geldiyse yeniden say.'
+                : isToday
+                  ? 'Bugünün cümleleri henüz sayılmadı. Gün bitince kendiliğinden sayılır; beklemek istemezsen şimdi say.'
+                  : 'Bu günün cümleleri henüz sayılmadı. Claude günün bütün cümlelerini okuyup aynı anlama gelenleri birleştirir, düzgün hâlini yazar ve sayar.'}
           </Muted>
+          {error ? <Muted style={{ color: colors.coral, lineHeight: 19 }}>{error}</Muted> : null}
           {hasKey ? (
-            <Button label={busy ? 'Düzeltiliyor...' : 'Şimdi düzelt'} disabled={busy} onPress={fetchTranslations} />
+            <Button label={busy ? 'Sayılıyor...' : counted ? 'Yeniden say' : 'Şimdi say'} kind={counted ? 'secondary' : 'primary'} disabled={busy} onPress={count} />
           ) : (
             <Button label="Ayarlar'ı aç" kind="secondary" onPress={() => router.push('/settings')} />
           )}
         </Card>
       ) : null}
+      {mode === 'all' && days ? <Muted>{days} günün cümleleri sayıldı.</Muted> : null}
     </View>
   );
 
@@ -199,8 +205,8 @@ export default function Phrases() {
             <Empty title="Öğrenmediğin ifade kalmadı" body="Öğrendiklerini yeniden görmek için filtreyi kapat." />
           ) : (
             <Empty
-              title={mode === 'day' ? 'Bu gün cümle yok' : 'Henüz cümlen yok'}
-              body="Kendi sesin yazıya çevrildikçe kurduğun tam cümleler burada İngilizcesiyle birlikte sıralanır."
+              title={mode === 'day' ? (counted || !spoke ? 'Bu gün cümle yok' : 'Bu gün henüz sayılmadı') : 'Henüz cümlen yok'}
+              body="Bir gün bitince o günün cümleleri düzeltilip anlamına göre sayılır ve burada İngilizcesiyle birlikte sıralanır."
             />
           )
         }

@@ -1,7 +1,7 @@
 // All reads used by screens. Synchronous, wrapped by useQuery() in components.
 import { db } from './db';
 import { colors } from '../theme';
-import { PhraseKind, RankedPhrase, isRealSentence, pruneExpressions, rankSentences, wordStats } from '../services/phrases';
+import { PhraseKind, RankedPhrase, isRealSentence, pruneExpressions, wordStats } from '../services/phrases';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -282,75 +282,66 @@ export function rankedPhrases(kind: PhraseKind, limit = 100): PhraseRow[] {
   return (kind === 'expression' ? (pruneExpressions(ranked) as typeof ranked) : ranked.filter((r) => isRealSentence(r.norm))).slice(0, limit);
 }
 
-// ---- My sentences, corrected and grouped by meaning ----
+// ---- My sentences, corrected and counted by meaning ----
 
-// One row of "Kendi cümlelerim": a group (corrected text, English) or a sentence not grouped yet (groupId null).
-// count: times in the period shown; total: all time; said: how I actually said it, most used first.
+// One row of "Kendi cümlelerim": a corrected sentence with its English. count: times in the period shown;
+// total: all counted days; said: how I actually said it, most recent first; variants: how many different ways.
 export type SentenceItem = {
-  key: string; groupId: number | null; text: string; said: string[]; variants: number;
+  key: string; id: number; text: string; said: string[]; variants: number;
   english: string | null; casual: string | null; learned: boolean; count: number; total: number;
 };
 
-type GroupRow = { id: number; text: string; english: string | null; english_casual: string | null; learned: number; total: number; variants: number };
+type SentenceRow = { id: number; text: string; english: string | null; casual: string | null; learned: number; total: number };
 
-const GROUP_SQL = `SELECT g.id, g.text, g.english, g.english_casual, g.learned, SUM(p.count) AS total, COUNT(*) AS variants, MAX(p.last_at) AS last
-  FROM sentence_groups g JOIN sentence_map m ON m.group_id = g.id JOIN phrases p ON p.kind = 'sentence' AND p.norm = m.norm
-  WHERE p.count > 0`;
+const saidOf = (id: number): string[] => [
+  ...new Set(
+    db.getAllSync<{ said: string }>('SELECT said FROM my_sentence_days WHERE sentence_id = ? ORDER BY day DESC', [id]).flatMap((r) => JSON.parse(r.said) as string[]),
+  ),
+];
 
-const saidIn = (groupId: number) =>
-  db
-    .getAllSync<{ text: string }>(
-      "SELECT p.text FROM sentence_map m JOIN phrases p ON p.kind = 'sentence' AND p.norm = m.norm WHERE m.group_id = ? AND p.count > 0 ORDER BY p.count DESC LIMIT 3",
-      [groupId],
-    )
-    .map((r) => r.text);
-
-const fromGroup = (g: GroupRow, count: number, said: string[]): SentenceItem => ({
-  key: `g${g.id}`, groupId: g.id, text: g.text, said, variants: g.variants, english: g.english, casual: g.english_casual,
-  learned: !!g.learned, count, total: g.total,
+const toItem = (r: SentenceRow, count: number, said: string[]): SentenceItem => ({
+  key: `s${r.id}`, id: r.id, text: r.text, said: said.slice(0, 3), variants: said.length, english: r.english, casual: r.casual,
+  learned: !!r.learned, count, total: r.total,
 });
 
-const pendingItem = (norm: string, text: string, count: number, total: number): SentenceItem => ({
-  key: norm, groupId: null, text, said: [], variants: 1, english: null, casual: null, learned: false, count, total,
-});
-
-// All days: groups said at least twice in total, plus sentences said twice that are not grouped yet.
+// All counted days: sentences said at least twice in total, most said first.
 export function groupedSentences(limit = 200): SentenceItem[] {
-  const groups = db.getAllSync<GroupRow>(`${GROUP_SQL} GROUP BY g.id HAVING total >= 2 ORDER BY total DESC, last DESC LIMIT ?`, [limit]);
-  const pending = db
-    .getAllSync<{ norm: string; text: string; count: number }>(
-      `SELECT p.norm, p.text, p.count FROM phrases p LEFT JOIN sentence_map m ON m.norm = p.norm
-       WHERE p.kind = 'sentence' AND p.count >= 2 AND m.norm IS NULL ORDER BY p.count DESC LIMIT ?`,
+  return db
+    .getAllSync<SentenceRow>(
+      `SELECT s.id, s.text, s.english, s.casual, s.learned, SUM(d.count) AS total FROM my_sentences s JOIN my_sentence_days d ON d.sentence_id = s.id
+       GROUP BY s.id HAVING total >= 2 ORDER BY total DESC, s.id LIMIT ?`,
       [limit],
     )
-    .filter((p) => isRealSentence(p.norm));
-  return [...groups.map((g) => fromGroup(g, g.total, saidIn(g.id))), ...pending.map((p) => pendingItem(p.norm, p.text, p.count, p.count))]
-    .sort((a, b) => b.total - a.total)
-    .slice(0, limit);
+    .map((r) => {
+      const said = saidOf(r.id);
+      return toItem(r, r.total, said);
+    });
 }
 
-// One day: my real sentences that day, the ones meaning the same thing counted together, most said first.
-export function sentencesOfDay(from: number, limit = 100): SentenceItem[] {
-  const mine = db.getAllSync<{ text: string }>(
-    'SELECT u.text FROM utterances u JOIN tracks t ON t.id = u.track_id WHERE t.is_me = 1 AND u.start_at >= ? AND u.start_at < ? ORDER BY u.start_at',
-    [from, from + DAY_MS],
-  );
-  const byKey = new Map<string, SentenceItem>();
-  for (const s of rankSentences(mine.map((m) => m.text))) {
-    const groupId = db.getFirstSync<{ group_id: number }>('SELECT group_id FROM sentence_map WHERE norm = ?', [s.norm])?.group_id;
-    const g = groupId ? db.getFirstSync<GroupRow>(`${GROUP_SQL} AND g.id = ? GROUP BY g.id`, [groupId]) : null;
-    if (!g) {
-      const total = db.getFirstSync<{ count: number }>("SELECT count FROM phrases WHERE kind = 'sentence' AND norm = ?", [s.norm])?.count;
-      byKey.set(s.norm, pendingItem(s.norm, s.text, s.count, total ?? s.count));
-      continue;
-    }
-    const cur = byKey.get(`g${g.id}`) ?? fromGroup(g, 0, []);
-    cur.count += s.count;
-    cur.said.push(s.text);
-    byKey.set(cur.key, cur);
-  }
-  return [...byKey.values()].sort((a, b) => b.count - a.count || b.total - a.total).slice(0, limit);
+// One day: the sentences I used that day, most said that day first.
+export function sentencesOfDay(from: number): SentenceItem[] {
+  return db
+    .getAllSync<SentenceRow & { count: number; said: string }>(
+      `SELECT s.id, s.text, s.english, s.casual, s.learned, d.count, d.said,
+         (SELECT SUM(count) FROM my_sentence_days WHERE sentence_id = s.id) AS total
+       FROM my_sentence_days d JOIN my_sentences s ON s.id = d.sentence_id WHERE d.day = ? ORDER BY d.count DESC, total DESC`,
+      [from],
+    )
+    .map((r) => {
+      const said = JSON.parse(r.said) as string[];
+      return { ...toItem(r, r.count, said), variants: saidOf(r.id).length };
+    });
 }
+
+// The sentences Claude is shown as already known, so the same meaning keeps one row across days.
+export const knownSentences = (limit = 300) =>
+  db.getAllSync<{ id: number; text: string }>(
+    'SELECT s.id, s.text FROM my_sentences s JOIN my_sentence_days d ON d.sentence_id = s.id GROUP BY s.id ORDER BY SUM(d.count) DESC, s.id LIMIT ?',
+    [limit],
+  );
+
+export const sentenceDayCounted = (day: number) => !!db.getFirstSync('SELECT day FROM sentence_days_done WHERE day = ?', [day]);
+export const countedSentenceDays = () => db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM sentence_days_done')?.n ?? 0;
 
 // Days on which I said anything: the denominator of a phrase's per-day rate.
 export function mySpeakingDays(): number {
@@ -370,20 +361,6 @@ export function myWords(from: number, to: number) {
   );
   return wordStats(rows.map((r) => r.text));
 }
-
-// Real sentences I said that are not corrected and grouped yet, most said first. (Three spaces = four words.)
-export const sentencesToGroup = (limit = 40) =>
-  db
-    .getAllSync<{ norm: string; text: string }>(
-      `SELECT p.norm, p.text FROM phrases p LEFT JOIN sentence_map m ON m.norm = p.norm
-       WHERE p.kind = 'sentence' AND p.count > 0 AND m.norm IS NULL AND length(p.norm) - length(replace(p.norm, ' ', '')) >= 3
-       ORDER BY p.count DESC, p.last_at DESC LIMIT ?`,
-      [limit * 3],
-    )
-    .filter((p) => isRealSentence(p.norm))
-    .slice(0, limit);
-
-export const sentenceGroups = () => db.getAllSync<{ id: number; text: string }>('SELECT id, text FROM sentence_groups');
 
 // Swipe deck: cards not learned yet, most said first.
 export type CardRow = { id: number; text: string; english: string; casual: string | null; better: string | null; count: number };

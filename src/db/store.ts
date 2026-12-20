@@ -2,7 +2,7 @@
 import { db, notify } from './db';
 import { CONVERSATION_GAP_MS, Utterance, guessMe } from '../services/transcript';
 import { extractPhrases } from '../services/phrases';
-import { GroupPlan } from '../services/sentences-core';
+import { DaySentence } from '../services/sentences-core';
 import { personPalette } from '../theme';
 
 export function addRecording(id: string, uri: string, startedAt: number, durationMs: number, source: 'live' | 'device') {
@@ -31,7 +31,7 @@ export function relinkRecordings(dirUri: string) {
 export function reprocessAllRecordings() {
   const has = (t: string) => !!db.getFirstSync("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", [t]);
   db.withTransactionSync(() => {
-    for (const t of ['utterances', 'tracks', 'conversations', 'afat', 'afat_runs', 'word_clarity', 'recording_identity', 'voice_mood']) {
+    for (const t of ['utterances', 'tracks', 'conversations', 'afat', 'afat_runs', 'word_clarity', 'recording_identity', 'voice_mood', 'my_sentence_days', 'sentence_days_done', 'daily_metrics']) {
       if (has(t)) db.runSync(`DELETE FROM ${t}`);
     }
     // To-dos found in conversations come back with the new transcripts; the ones I kept or checked stay.
@@ -199,31 +199,28 @@ export function toggleNote(id: number) {
   notify();
 }
 
-// Stores Claude's corrected sentence groups; a sentence I had marked learned marks its group learned.
-export function saveSentenceGroups(items: { norm: string }[], plan: GroupPlan) {
+// Replaces one day's sentence counts; a new sentence is added, a known one keeps its text and gets English if missing.
+export function saveDaySentences(day: number, rows: DaySentence[]) {
   db.withTransactionSync(() => {
-    const ids = new Map<string, number>();
-    for (const c of plan.created) {
-      const r = db.runSync('INSERT INTO sentence_groups (text, english, english_casual, created_at) VALUES (?, ?, ?, ?)', [
-        c.text, c.english || null, c.casual || null, Date.now(),
-      ]);
-      ids.set(c.key, r.lastInsertRowId);
+    db.runSync('DELETE FROM my_sentence_days WHERE day = ?', [day]);
+    for (const r of rows) {
+      const english = r.english || null;
+      const casual = r.casual || null;
+      let id = r.id;
+      if (id === null) {
+        id = db.runSync('INSERT INTO my_sentences (text, english, casual, created_at) VALUES (?, ?, ?, ?)', [r.text, english, casual, Date.now()]).lastInsertRowId;
+      } else {
+        db.runSync('UPDATE my_sentences SET english = COALESCE(english, ?), casual = COALESCE(casual, ?) WHERE id = ?', [english, casual, id]);
+      }
+      db.runSync('INSERT OR REPLACE INTO my_sentence_days (sentence_id, day, count, said) VALUES (?, ?, ?, ?)', [id, day, r.count, JSON.stringify(r.said)]);
     }
-    for (const a of plan.assign) {
-      const groupId = 'id' in a.ref ? a.ref.id : ids.get(a.ref.key)!;
-      const norm = items[a.index].norm;
-      db.runSync('INSERT OR REPLACE INTO sentence_map (norm, group_id) VALUES (?, ?)', [norm, groupId]);
-      db.runSync(
-        "UPDATE sentence_groups SET learned = 1 WHERE id = ? AND EXISTS (SELECT 1 FROM phrases WHERE kind = 'sentence' AND norm = ? AND learned = 1)",
-        [groupId, norm],
-      );
-    }
+    db.runSync('INSERT OR REPLACE INTO sentence_days_done (day, counted_at) VALUES (?, ?)', [day, Date.now()]);
   });
   notify();
 }
 
-export function setSentenceLearned(groupId: number, learned: boolean) {
-  db.runSync('UPDATE sentence_groups SET learned = ? WHERE id = ?', [learned ? 1 : 0, groupId]);
+export function setSentenceLearned(id: number, learned: boolean) {
+  db.runSync('UPDATE my_sentences SET learned = ? WHERE id = ?', [learned ? 1 : 0, id]);
   notify();
 }
 

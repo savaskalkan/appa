@@ -1,11 +1,11 @@
 // The evening report, made when I ask. Claude reads the whole day (my lines and the other side), the speech
-// metrics, diction and tone measured on my own voice, and scores six areas; every shortcoming comes as my own
+// metrics against the earlier days, diction and tone measured on my own voice, and scores six areas; every shortcoming comes as my own
 // sentence, why it is a problem and what I could have said instead. Plus strengths with quotes, and tasks
 // that roll over until checked (at most five open), and a check of how the open tasks went.
 import { useSyncExternalStore } from 'react';
 import { File } from 'expo-file-system';
 import { DAY_MS, lineAudio, speechStats } from '../db/queries';
-import { afatOfDay, coachTasks, dayLinesForReport, missingReportDays, myInterruptions, myLinesOfDay, saveReport } from '../db/reports';
+import { afatOfDay, coachTasks, computeDayMetrics, dayLinesForReport, metricsBefore, myInterruptions, myLinesOfDay, saveDayMetrics, saveReport } from '../db/reports';
 import { recordDictionWords, weakWords } from '../db/diction';
 import { MAX_COACH_TASKS, addCoachTasks } from '../db/store';
 import { clipOgg } from '../audio/ogg-read';
@@ -14,7 +14,7 @@ import { askJson } from './claude';
 import { assessPronunciation, coachIntonation } from './diction';
 import { LOW_WORD_SCORE, isContentWord } from './diction-core';
 import { secret } from './settings';
-import { DailyReport, DictionDay, REPORT_SCHEMA, REPORT_SYSTEM, Area, Strength, ToneMoment, normalizeReport, pickClips, reportPrompt, speechMetrics, transcriptForReport, weightedMean } from './report-core';
+import { DailyReport, DictionDay, REPORT_SCHEMA, REPORT_SYSTEM, Area, Strength, ToneMoment, normalizeReport, pickClips, reportPrompt, speechMetrics, transcriptForReport, trendLines, weightedMean } from './report-core';
 
 const time = (t: number) => new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 
@@ -96,22 +96,16 @@ export function useReportJob(): ReportJob | null {
   );
 }
 
-// Makes the report for `day`, and first for every earlier day I forgot (oldest first, so tasks roll in order).
-// A forgotten day that can't be reported (no speech of mine) is skipped; the asked day's error is shown.
+// Makes the report for the day I picked, only that day.
 export async function startDailyReport(day: number) {
   if (job?.step) return;
-  const days = [...missingReportDays(day), day];
-  const label = (d: number) => new Date(d).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });
   setJob({ day, step: 'Başlıyor', error: null });
-  for (const [i, d] of days.entries()) {
-    const prefix = days.length > 1 ? `${i + 1}/${days.length} · ${label(d)} · ` : '';
-    try {
-      await buildDailyReport(d, (step) => setJob({ day, step: prefix + step, error: null }));
-    } catch (e) {
-      if (d === day) return setJob({ day, step: null, error: e instanceof Error ? e.message : String(e) });
-    }
+  try {
+    await buildDailyReport(day, (step) => setJob({ day, step, error: null }));
+    setJob(null);
+  } catch (e) {
+    setJob({ day, step: null, error: e instanceof Error ? e.message : String(e) });
   }
-  setJob(null);
 }
 
 export async function buildDailyReport(day: number, onStep: (s: string) => void = () => {}): Promise<DailyReport> {
@@ -125,7 +119,12 @@ export async function buildDailyReport(day: number, onStep: (s: string) => void 
   const all = dayLinesForReport(day);
   // Open tasks this same day's report added are replaced on a re-run (addCoachTasks), so they don't count.
   const tasks = coachTasks().filter((t) => !(t.done === 0 && t.due_at === day));
-  const r = await askJson<{ summary: string; followUp: string; strengths: Strength[]; areas: Area[]; tasks: string[] }>(
+  // The day's numbers (with today's diction) against the earlier days, so the report can say what got better or worse.
+  const today = computeDayMetrics(day);
+  const trend = today
+    ? trendLines({ ...today, accuracy: diction?.accuracy ?? null, fluency: diction?.fluency ?? null, intonation: diction?.intonation ?? null, scores: {} }, metricsBefore(day))
+    : [];
+  const r = await askJson<{ summary: string; followUp: string; progress: string[]; strengths: Strength[]; areas: Area[]; tasks: string[] }>(
     REPORT_SYSTEM,
     reportPrompt({
       dayLabel: new Date(day).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' }),
@@ -140,6 +139,7 @@ export async function buildDailyReport(day: number, onStep: (s: string) => void 
       taskRoom: Math.max(0, MAX_COACH_TASKS - tasks.filter((t) => !t.done).length),
       transcript: transcriptForReport(all),
       diction,
+      trend,
     }),
     REPORT_SCHEMA,
     'high',
@@ -148,5 +148,7 @@ export async function buildDailyReport(day: number, onStep: (s: string) => void 
   const report: DailyReport = { day, createdAt: Date.now(), diction, ...normalizeReport(r) };
   saveReport(report);
   addCoachTasks(day, report.tasks);
+  const kept = computeDayMetrics(day); // now with the report's diction and scores
+  if (kept) saveDayMetrics(kept);
   return report;
 }

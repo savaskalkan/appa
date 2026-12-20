@@ -42,4 +42,7 @@ export function voiceDetail(trackId: string) {
 }
 
 export const translatedPhraseCount = () =>
-  db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM phrases WHERE english IS NOT NULL AND count >= 2')?.n ?? 0;
+  db.getFirstSync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM (SELECT s.id FROM my_sentences s JOIN my_sentence_days d ON d.sentence_id = s.id
+     WHERE s.english IS NOT NULL GROUP BY s.id HAVING SUM(d.count) >= 2)`,
+  )?.n ?? 0;

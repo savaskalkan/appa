@@ -1,7 +1,7 @@
 // Evening reports: one per day, plus the day's raw material the report is written from.
 import { db, notify } from './db';
-import { DAY_MS, dayStart } from './queries';
-import { AREA_KEYS, AreaKey, ClipCandidate, DailyReport, DayLine, HABITS, countWordHabits } from '../services/report-core';
+import { DAY_MS, dayStart, speechStats } from './queries';
+import { AREA_KEYS, AreaKey, ClipCandidate, DailyReport, DayLine, DayMetrics, HABITS, countWordHabits, speechMetrics } from '../services/report-core';
 
 export function saveReport(r: DailyReport) {
   db.runSync('INSERT OR REPLACE INTO daily_reports (day, created_at, report) VALUES (?, ?, ?)', [r.day, r.createdAt, JSON.stringify(r)]);
@@ -11,17 +11,6 @@ export function saveReport(r: DailyReport) {
 export function report(day: number): DailyReport | null {
   const row = db.getFirstSync<{ report: string }>('SELECT report FROM daily_reports WHERE day = ?', [day]);
   return row ? (JSON.parse(row.report) as DailyReport) : null;
-}
-
-// Days before `day` (last 30) on which I spoke but no report was made, oldest first.
-export function missingReportDays(day: number): number[] {
-  const rows = db.getAllSync<{ first: number }>(
-    `SELECT MIN(u.start_at) AS first FROM utterances u JOIN tracks t ON t.id = u.track_id
-     WHERE t.is_me = 1 AND u.start_at >= ? AND u.start_at < ? GROUP BY date(u.start_at / 1000, 'unixepoch', 'localtime')`,
-    [day - 30 * DAY_MS, day],
-  );
-  const done = new Set(db.getAllSync<{ day: number }>('SELECT day FROM daily_reports').map((r) => r.day));
-  return rows.map((r) => dayStart(r.first)).filter((d) => !done.has(d)).sort((a, b) => a - b);
 }
 
 export const lastReport = (): DailyReport | null => {
@@ -115,4 +104,61 @@ export function coachTasks() {
     "SELECT id, text, done, due_at FROM notes WHERE source = 'coach' AND (done = 0 OR done_at > ?) ORDER BY done, id",
     [Date.now() - 2 * DAY_MS],
   );
+}
+
+// ---- Day metrics ----
+
+// The day's numbers from local data only (no AI): my speech, faults found, and the report's diction and scores
+// when that day has a report. Null when I didn't speak that day.
+export function computeDayMetrics(day: number): DayMetrics | null {
+  const m = speechMetrics(dayLinesForReport(day));
+  if (!m.myWords) return null;
+  const r = report(day);
+  const afat = db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM afat WHERE dismissed = 0 AND at >= ? AND at < ?', [day, day + DAY_MS])?.n ?? 0;
+  return {
+    day, minutes: m.myMinutes, words: m.myWords, variety: m.varietyMe, wpm: speechStats(day, day + DAY_MS).wordsPerMinute,
+    fillersPer100: m.fillersPer100, slang: m.slang.reduce((a, [, n]) => a + n, 0), profanity: m.profanity, questions: m.questions,
+    interruptions: myInterruptions(day), shortLinePct: m.shortLinePct, afat,
+    accuracy: r?.diction?.accuracy ?? null, fluency: r?.diction?.fluency ?? null, intonation: r?.diction?.intonation ?? null,
+    scores: Object.fromEntries((r?.areas ?? []).filter((a) => a.score).map((a) => [a.key, a.score])),
+  };
+}
+
+export function saveDayMetrics(m: DayMetrics) {
+  db.runSync('INSERT OR REPLACE INTO daily_metrics (day, metrics, updated_at) VALUES (?, ?, ?)', [m.day, JSON.stringify(m), Date.now()]);
+  notify();
+}
+
+export function dayMetrics(day: number): DayMetrics | null {
+  const row = db.getFirstSync<{ metrics: string }>('SELECT metrics FROM daily_metrics WHERE day = ?', [day]);
+  return row ? (JSON.parse(row.metrics) as DayMetrics) : null;
+}
+
+// A finished day's metrics: stored ones, or measured now and stored (without notify, so screens may call it).
+// Today is measured every time, since it is still going on.
+function metricsOf(day: number): DayMetrics | null {
+  if (day >= dayStart()) return computeDayMetrics(day);
+  const stored = dayMetrics(day);
+  if (stored) return stored;
+  const m = computeDayMetrics(day);
+  if (m) db.runSync('INSERT OR REPLACE INTO daily_metrics (day, metrics, updated_at) VALUES (?, ?, ?)', [day, JSON.stringify(m), Date.now()]);
+  return m;
+}
+
+// Up to `n` earlier days I spoke on (looking back two weeks), newest first.
+export function metricsBefore(day: number, n = 7): DayMetrics[] {
+  const out: DayMetrics[] = [];
+  for (let k = 1; k <= 14 && out.length < n; k++) {
+    const m = metricsOf(day - k * DAY_MS);
+    if (m) out.push(m);
+  }
+  return out;
+}
+
+// The last `days` days ending at `endDay` (oldest first), for the report's chart; null where I didn't speak.
+export function metricsSeries(endDay: number, days: number): { day: number; m: DayMetrics | null }[] {
+  return Array.from({ length: days }, (_, k) => {
+    const day = endDay - (days - 1 - k) * DAY_MS;
+    return { day, m: metricsOf(day) };
+  });
 }

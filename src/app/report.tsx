@@ -5,10 +5,10 @@ import { Back, Body, Button, Card, Icon, Label, Muted, Row, Screen, Stat, Title,
 import { ScoreChart } from '../components/score-chart';
 import { useQuery } from '../db/db';
 import { DAY_MS, dayStart, processingStatus } from '../db/queries';
-import { coachTasks, habitTrend, lastReport, missingReportDays, report, reportScores } from '../db/reports';
+import { coachTasks, habitTrend, lastReport, metricsSeries, report, reportScores } from '../db/reports';
 import { MAX_COACH_TASKS, toggleNote } from '../db/store';
 import { startDailyReport, useReportJob } from '../services/daily-report';
-import { AREA_KEYS, AREA_TITLE, Area, AreaKey, DictionDay, HABITS, Strength } from '../services/report-core';
+import { AREA_KEYS, AREA_TITLE, Area, AreaKey, DictionDay, HABITS, METRICS, Strength, fmt } from '../services/report-core';
 import { colors, fonts } from '../theme';
 
 const AREA_COLOR: Record<AreaKey, string> = {
@@ -152,6 +152,85 @@ function Habits({ day }: { day: number }) {
   );
 }
 
+// The daily metrics over the last 7 or 30 days: the picked day lit, the earlier days' average as a line,
+// green when the day is better than that average, coral when worse.
+const CHART_METRICS = METRICS.filter((m) => !m.key.startsWith('score:'));
+const WEEKDAY = ['Pa', 'Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct'];
+const CHART_H = 96;
+
+function Progress({ day }: { day: number }) {
+  const [range, setRange] = useState<7 | 30>(7);
+  const [key, setKey] = useState('fillers');
+  const series = useQuery(() => metricsSeries(day, range));
+  if (!series.some((d) => d.m)) return null;
+  const metric = CHART_METRICS.find((m) => m.key === key)!;
+  const values = series.map((d) => (d.m ? (metric.value(d.m) ?? null) : null));
+  const current = values[values.length - 1];
+  const earlier = values.slice(0, -1).filter((v): v is number => v !== null);
+  const avg = earlier.length ? earlier.reduce((a, v) => a + v, 0) / earlier.length : null;
+  const max = Math.max(1e-9, ...values.map((v) => v ?? 0), avg ?? 0);
+  const off = current !== null && avg !== null && Math.abs(current - avg) > 0.1 * Math.max(Math.abs(avg), 1e-9);
+  const better = off && (metric.lowerIsBetter ? current! < avg! : current! > avg!);
+  const tone = !off ? colors.text : better ? colors.mint : colors.coral;
+  return (
+    <Card style={{ gap: 12 }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Label>GİDİŞAT</Label>
+        <View style={s.segment} accessibilityRole="tablist">
+          {([7, 30] as const).map((n) => (
+            <Pressable key={n} accessibilityRole="tab" accessibilityState={{ selected: range === n }} onPress={() => setRange(n)} style={[s.segItem, range === n && s.segOn]}>
+              <Text style={[s.segText, range === n && { color: colors.text }]}>{n} gün</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Row>
+      <Row gap={6} style={{ flexWrap: 'wrap' }}>
+        {CHART_METRICS.map((m) => (
+          <Pressable key={m.key} accessibilityRole="button" accessibilityState={{ selected: m.key === key }} onPress={() => setKey(m.key)} style={[s.chip, m.key === key && { backgroundColor: colors.accent }]}>
+            <Text style={[s.chipText, m.key === key && { color: colors.onAccent }]}>{m.short}</Text>
+          </Pressable>
+        ))}
+      </Row>
+      <View>
+        <Text style={s.metricLabel}>{metric.label}</Text>
+        <Row style={{ alignItems: 'baseline' }}>
+          <Text style={[s.metricValue, { color: tone }]}>{current !== null ? fmt(current) : '-'}</Text>
+          <Muted style={{ fontSize: 13 }}>
+            bu gün{avg !== null ? ` · önceki günlerin ort. ${fmt(avg)}` : ''}
+            {off ? (better ? ' · iyileşme' : ' · gerileme') : avg !== null && current !== null ? ' · aynı seviye' : ''}
+          </Muted>
+        </Row>
+      </View>
+      <View
+        accessible
+        accessibilityLabel={`${metric.label}, son ${range} gün: ${series.map((d, i) => `${new Date(d.day).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })} ${values[i] !== null ? fmt(values[i]!) : 'kayıt yok'}`).join(', ')}`}
+      >
+        <View style={[s.chart, { gap: range === 7 ? 8 : 2 }]}>
+          {values.map((v, i) => (
+            <View key={series[i].day} style={{ flex: 1, height: v !== null ? Math.max(3, (CHART_H * v) / max) : 2, borderRadius: range === 7 ? 6 : 2, backgroundColor: i === values.length - 1 ? tone === colors.text ? colors.accent : tone : v !== null ? colors.lineStrong : colors.line }} />
+          ))}
+          {avg !== null ? <View style={[s.avgLine, { bottom: (CHART_H * avg) / max }]} /> : null}
+        </View>
+        {/* Labels sit over their bar's centre; on 30 days only every 7th day (counting back from the picked day). */}
+        <View style={s.axisRow}>
+          {series.map((d, i) => {
+            if (range === 30 && (series.length - 1 - i) % 7 !== 0) return null;
+            const date = new Date(d.day);
+            return (
+              <Text key={d.day} style={[s.axis, { left: `${((i + 0.5) / series.length) * 100}%` }]}>
+                {range === 7 ? WEEKDAY[date.getDay()] : date.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })}
+              </Text>
+            );
+          })}
+        </View>
+      </View>
+      <Muted style={{ fontSize: 12, lineHeight: 17 }}>
+        Her gün kendiliğinden kaydedilir; boş çubuk o gün konuşma kaydı olmadığını gösterir. Çizgi önceki günlerin ortalaması; yeşil iyileşme, turuncu gerileme.
+      </Muted>
+    </Card>
+  );
+}
+
 function Tasks() {
   const list = useQuery(coachTasks);
   const open = list.filter((t) => !t.done).length;
@@ -180,7 +259,6 @@ export default function Report() {
   const r = useQuery(() => report(day));
   const scores = useQuery(() => reportScores(10, day));
   const pending = useQuery(() => processingStatus().files);
-  const missed = useQuery(() => missingReportDays(day).length);
   const job = useReportJob();
   const [trend, setTrend] = useState<AreaKey>('communication');
   const step = job?.day === day ? job.step : null;
@@ -223,8 +301,7 @@ export default function Report() {
             Günün sonunda bas: o günkü konuşmalarını okur, altı alanda puan verir, eksiklerini kendi cümlelerinle gösterip yerine ne diyebileceğini yazar ve görev verir.
           </Body>
           {isToday && pending ? <Muted style={{ lineHeight: 18 }}>{pending} kayıt hâlâ yazıya çevriliyor; bitince rapor daha doğru olur.</Muted> : null}
-          {missed ? <Muted style={{ lineHeight: 18 }}>Raporu çıkmamış {missed} gün daha var; onlar da sırayla üretilecek.</Muted> : null}
-          <Button label={`${isToday ? 'Bugünü' : 'Bu günü'} değerlendir${missed ? ` (+${missed} gün)` : ''}`} onPress={make} />
+          <Button label={`${isToday ? 'Bugünü' : 'Bu günü'} değerlendir`} onPress={make} />
         </Card>
       ) : null}
       {error ? <Muted style={{ color: colors.coral, lineHeight: 19 }}>{error}</Muted> : null}
@@ -244,6 +321,18 @@ export default function Report() {
             ) : null}
           </Card>
 
+          {r.progress?.length ? (
+            <Card style={{ gap: 8 }}>
+              <Label>GİDİŞAT · ÖNCEKİ GÜNLERE GÖRE</Label>
+              {r.progress.map((p, i) => (
+                <Row key={i} style={{ alignItems: 'flex-start' }}>
+                  <Text style={[s.bullet, { color: colors.accent }]}>•</Text>
+                  <Body style={{ flex: 1, lineHeight: 22 }}>{p}</Body>
+                </Row>
+              ))}
+            </Card>
+          ) : null}
+
           <Strengths items={r.strengths ?? []} />
 
           {r.areas.map((a) => <AreaCard key={a.key} a={a} diction={r.diction} />)}
@@ -253,6 +342,8 @@ export default function Report() {
       ) : null}
 
       {!step ? <Tasks /> : null}
+
+      <Progress day={day} />
 
       <Habits day={day} />
 
@@ -272,6 +363,16 @@ export default function Report() {
 }
 
 const s = StyleSheet.create({
+  segment: { flexDirection: 'row', gap: 2, padding: 3, borderRadius: 12, backgroundColor: colors.raised },
+  segItem: { minHeight: 32, minWidth: 56, paddingHorizontal: 10, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: colors.lineStrong },
+  segText: { color: colors.text3, fontFamily: fonts.semi, fontSize: 13 },
+  metricLabel: { color: colors.text2, fontFamily: fonts.semi, fontSize: 13 },
+  metricValue: { fontFamily: fonts.display, fontSize: 30, marginRight: 8 },
+  chart: { height: CHART_H, flexDirection: 'row', alignItems: 'flex-end' },
+  avgLine: { position: 'absolute', left: 0, right: 0, height: 0, borderTopWidth: 1, borderStyle: 'dashed', borderColor: colors.text3 },
+  axisRow: { height: 14, marginTop: 6 },
+  axis: { position: 'absolute', width: 48, marginLeft: -24, textAlign: 'center', color: colors.text3, fontFamily: fonts.medium, fontSize: 10 },
   nav: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   navText: { color: colors.text, fontSize: 22, fontFamily: fonts.semi },
   areaTitle: { color: colors.text, fontFamily: fonts.semi, fontSize: 18 },

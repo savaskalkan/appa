@@ -1,7 +1,10 @@
-// My sentences as I meant them: Claude corrects each transcribed sentence (misheard words, grammar) and puts the
-// ones that say the same thing in different words into one group, so they are counted together.
+// My sentences as I meant them, counted by meaning: Claude reads all my lines of a day at once, writes each
+// sentence I used as correct Turkish, and counts every way I said it (other words, broken or misheard) as one.
+import { knownSentences } from '../db/queries';
+import { myLinesOfDay } from '../db/reports';
+import { saveDaySentences } from '../db/store';
 import { askJson } from './claude';
-import { GroupAnswer, SentenceGroup } from './sentences-core';
+import { SentenceAnswer, linesForCounting, planDay } from './sentences-core';
 
 const SCHEMA = {
   type: 'object',
@@ -13,28 +16,43 @@ const SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['i', 'group', 'corrected', 'english', 'casual'],
-        properties: { i: { type: 'integer' }, group: { type: 'string' }, corrected: { type: 'string' }, english: { type: 'string' }, casual: { type: 'string' } },
+        required: ['ref', 'text', 'english', 'casual', 'count', 'said'],
+        properties: {
+          ref: { type: 'string' }, text: { type: 'string' }, english: { type: 'string' }, casual: { type: 'string' },
+          count: { type: 'integer' }, said: { type: 'array', items: { type: 'string' } },
+        },
       },
     },
   },
 };
 
 const SYSTEM = [
-  'Kullanıcının kendi konuşmasından otomatik yazıya dökülmüş Türkçe cümleler verilir. Yanlış duyulmuş kelimeler ve dil bilgisi hataları olabilir.',
-  'Her cümle için:',
-  '- corrected: kullanıcının kastettiği cümle, düzgün ve doğal Türkçeyle. Yanlış duyulmuş kelimeleri bağlama göre düzelt, devrik ve bozuk yapıyı toparla, dolgu sözlerini (yani, şey, hani, ya) at. Anlamı değiştirme, bilgi ekleme.',
-  '- group: aynı şeyi söyleyen cümleler tek grupta sayılır. "Mevcut gruplar" listesinde aynı anlamda bir grup varsa onun kodu (örn. g12).',
-  '  Yoksa yeni grup kodu n1, n2...; bu listede aynı anlamdaki cümleler aynı n kodunu alır.',
-  '  Aynı anlam: aynı istek, soru, bilgi ya da tepki, kelimeler farklı olsa bile ("Bir bakayım hemen" = "Hemen kontrol ediyorum").',
-  '  Kişi, zaman, yer, sayı ya da nesne farklıysa ayrı grup ("Yarın gel" ≠ "Bugün gel").',
-  '- english: corrected cümlenin doğal İngilizcesi (kelime kelime değil). casual: günlük konuşmada daha samimi alternatif.',
-  'Her cümle için tam bir kayıt döndür.',
+  'Kullanıcının bir günde kendi sesinden otomatik yazıya dökülmüş konuşma satırları verilir; aynı satır birden çok kez geçtiyse sonunda ×n yazar. Yanlış duyulmuş kelimeler, bozuk, devrik ve yarım cümleler olabilir.',
+  'Görev: kullanıcının o gün iletişimde kullandığı cümleleri anlamına göre birleştirip saymak.',
+  '- Aynı şeyi söyleyen bütün söyleyişler TEK cümledir: kelimeler farklı, sırası bozuk, yarım ya da yanlış duyulmuş olsa bile. Örnek: "bir bakayım hemen", "dur bakıyorum", "hemen kontrol ediyorum" = "Dur, bir bakayım."',
+  '- Sayı, isim, saat gibi değişen ayrıntı farklı olsa da cümlenin işlevi aynıysa yine tek cümledir; text içinde en sık geçen ayrıntıyı kullan.',
+  '- text: kullanıcının kastettiği cümlenin düzgün ve doğal Türkçesi. Yanlış duyulmuş kelimeleri bağlama göre düzelt, dolgu sözlerini (yani, şey, ya, hani, işte) at, argo ve küfrü argosuz söyle. Anlamı değiştirme.',
+  '- Gerçek ve tam bir cümle olsun: istek, soru, tepki, açıklama, onay, itiraz, plan gibi bir iletişim işlevi taşısın. Bir iki kelimelik anlamsız parçaları alma; kısa ama tam tepkiler olabilir ("Aynen öyle, katılıyorum.").',
+  '- count: kullanıcının o gün bu anlamı kaç kez söylediği; bütün söyleyişlerin toplamı, ×n dahil.',
+  '- said: kullanıcının bunu gerçekte nasıl söylediğinden en fazla 3 farklı örnek, satırlardan birebir.',
+  '- ref: BİLİNEN CÜMLELER içinde aynı anlamda bir cümle varsa onun kodu (örn. s12); yoksa boş. Aynı anlamda bilinen bir cümle varken yenisini yazma.',
+  '- english: text\'in doğal İngilizcesi (kelime kelime değil). casual: günlük konuşmada daha samimi söyleyişi; aynıysa aynısını yaz.',
+  '- Televizyon, video ya da oyun spikeri gibi görünen, kullanıcının kurmadığı uzun anlatımları atla.',
+  'O gün en az 2 kez söylenen cümlelerin hepsini, en çok söylenenden başlayarak döndür (en fazla 80).',
 ].join('\n');
 
-export async function groupSentences(items: { text: string }[], offered: SentenceGroup[]): Promise<GroupAnswer[]> {
-  const existing = offered.length ? offered.map((g) => `g${g.id}: ${g.text}`).join('\n') : '(yok)';
-  const list = items.map((s, i) => `${i}. ${s.text}`).join('\n');
-  const r = await askJson<{ items: GroupAnswer[] }>(SYSTEM, `Mevcut gruplar:\n${existing}\n\nCümleler:\n${list}`, SCHEMA);
-  return r.items;
+// Counts one day's sentences and replaces that day's counts. Returns false when I didn't speak that day.
+export async function countDaySentences(day: number): Promise<boolean> {
+  const lines = myLinesOfDay(day).map((l) => l.text);
+  if (!lines.length) return false;
+  const known = knownSentences(300);
+  const list = known.length ? known.map((k) => `s${k.id}: ${k.text}`).join('\n') : '(yok)';
+  const r = await askJson<{ items: SentenceAnswer[] }>(
+    SYSTEM,
+    `BİLİNEN CÜMLELER:\n${list}\n\nGÜNÜN SATIRLARI:\n${linesForCounting(lines)}`,
+    SCHEMA,
+    'medium',
+  );
+  saveDaySentences(day, planDay(r.items, known));
+  return true;
 }

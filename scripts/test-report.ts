@@ -1,6 +1,6 @@
 // Checks the pure parts of the evening report: clip picking, averaging, day metrics, the transcript cut,
 // the prompt and the answer clean-up.
-import { DayLine, countWordHabits, normalizeReport, pickClips, reportPrompt, speechMetrics, transcriptForReport, weightedMean } from '../src/services/report-core';
+import { DayLine, DayMetrics, countWordHabits, normalizeReport, pickClips, reportPrompt, speechMetrics, transcriptForReport, trendLines, weightedMean } from '../src/services/report-core';
 
 const fail = (m: string, v?: unknown) => { console.error('FAIL', m, JSON.stringify(v)); process.exit(1); };
 
@@ -42,13 +42,14 @@ const prompt = reportPrompt({
   weakWords: ['şöyle'], tasks: [{ text: 'Yani demeden konuş', done: true }], taskRoom: 2, transcript: tr,
   diction: { clips: 4, seconds: 61, accuracy: 82, fluency: 76, overall: 79, lowWords: ['şöyle'], intonation: 6, stress: 7, pace: 5, coach: 'Hızlı.', errors: [],
     tone: [{ at: '20:18', emotion: 'kararlı', tension: 4, warmth: 5, energy: 6, note: 'Doğal ve coşkulu.' }] },
+  trend: ['- Dolgu (100 kelimede): bugün 1,9 · bir önceki gün 2,6 · önceki 3 gün ort. 2,4 (düşük olması iyi)'],
 });
-for (const part of ['157 kelime/dk', 'doğruluk 82', 'Gıybet', 'Yani demeden konuş (tamamlandı işaretlendi)', 'YENİ GÖREV HAKKI: en fazla 2', '20:18 ses tonu: kararlı', 'küfür: 1', 'Deniz: Sen bilirsin']) {
+for (const part of ['157 kelime/dk', 'doğruluk 82', 'Gıybet', 'Yani demeden konuş (tamamlandı işaretlendi)', 'YENİ GÖREV HAKKI: en fazla 2', '20:18 ses tonu: kararlı', 'küfür: 1', 'Deniz: Sen bilirsin', 'GİDİŞAT', 'bugün 1,9 · bir önceki gün 2,6']) {
   if (!prompt.includes(part)) fail(`prompt has "${part}"`, prompt);
 }
 
 const r = normalizeReport({
-  summary: ' Özet ', followUp: '',
+  summary: ' Özet ', followUp: '', progress: [' Dolgu 2,6 → 1,9: iyileşme ', '', '2', '3', '4', '5', '6', '7'],
   strengths: [{ trait: 'Meraklı', quote: 'Tülüşgil kim?' }, { trait: ' ', quote: '' }],
   areas: [{ key: 'communication', score: 14, verdict: 'Net değil', issues: [{ quote: 'Sen nasıl dersen kanka.', why: 'Karar vermiyor', better: 'Ben X derim çünkü…' }, { quote: '', why: '', better: '' }], advice: ['1', '2', '3', '4'] }],
   tasks: ['t1', 't2', 't3', 't4', 't5', 't6'],
@@ -58,6 +59,20 @@ const c = r.areas[3];
 if (c.score !== 10 || r.areas[0].score !== 0 || r.areas[0].verdict !== 'Veri yetersiz.') fail('scores clamped / missing area', r.areas);
 if (c.issues.length !== 1 || c.advice.length !== 3) fail('issues and advice cleaned', c);
 if (r.strengths?.length !== 1 || r.tasks.length !== 5 || r.summary !== 'Özet') fail('strengths, tasks, summary', r);
+if (r.progress?.length !== 6 || r.progress[0] !== 'Dolgu 2,6 → 1,9: iyileşme') fail('progress cleaned', r.progress);
+
+// Trend: the day against the last earlier day and the average; a metric no earlier day has is left out.
+const dm = (day: number, fillersPer100: number, accuracy: number | null, words = 1000): DayMetrics => ({
+  day, minutes: 60, words, variety: 0.6, wpm: 150, fillersPer100, slang: 20, profanity: 4, questions: 30, interruptions: 2,
+  shortLinePct: 20, afat: 5, accuracy, fluency: null, intonation: null, scores: day === 3 ? { style: 6 } : {},
+});
+const tl = trendLines(dm(4, 1.9, 70), [dm(1, 2.4, null), dm(3, 2.6, null), dm(2, 2.2, null)]);
+const filler = tl.find((l) => l.startsWith('- Dolgu'));
+if (filler !== '- Dolgu (100 kelimede): bugün 1,9 · bir önceki gün 2,6 · önceki 3 gün ort. 2,4 (düşük olması iyi)') fail('filler trend line', tl);
+if (tl.some((l) => l.includes('Azure doğruluk'))) fail('no earlier accuracy, no line', tl);
+if (!tl.some((l) => l.startsWith('- Küfür (1000 kelimede): bugün 4 ·'))) fail('profanity per 1000 words', tl);
+if (!tl.some((l) => l.includes('puanı (/10): bugün - · bir önceki gün 6 · önceki 1 gün ort. 6'))) fail('earlier area score shown', tl);
+if (trendLines(dm(4, 1, null), []).length) fail('no earlier days, no trend');
 const hc = countWordHabits(['Şey kanka, ya oğlum ya.', 'Siktir et şey.']);
 if (hc.sey !== 2 || hc.kanka !== 1 || hc.ya !== 2 || hc.oglum !== 1 || hc.kufur !== 1 || hc.words !== 8) fail('habit counts', hc);
 

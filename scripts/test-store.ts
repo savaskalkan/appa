@@ -1,14 +1,13 @@
 // Runs the real DB writes and reads against an in-memory SQLite (see sqlite-shim.cjs).
 import { addCoachTasks, reprocessAllRecordings, addNote, deleteNotes, notesToTodos, toggleNote } from '../src/db/store';
 import { setKv } from '../src/db/db';
-import { coachTasks, habitTrend, missingReportDays, myInterruptions, reportScores, saveReport } from '../src/db/reports';
-import { addRecording, relinkRecordings, ingestTranscript, setTrackMe, createPerson, setTrackPerson, saveEnrichment, saveAfat, dismissAfat, saveSentenceGroups, setSentenceLearned, importStudyCards, setCardLearned, resetLearnedCards } from '../src/db/store';
-import { planGroups } from '../src/services/sentences-core';
+import { coachTasks, computeDayMetrics, dayMetrics, habitTrend, metricsBefore, myInterruptions, reportScores, saveReport } from '../src/db/reports';
+import { addRecording, relinkRecordings, ingestTranscript, setTrackMe, createPerson, setTrackPerson, saveEnrichment, saveAfat, dismissAfat, saveDaySentences, setSentenceLearned, importStudyCards, setCardLearned, resetLearnedCards } from '../src/db/store';
 import { afatByPerson, afatByTimeOfDay, afatCounts, afatInstances, afatPerDay, afatTotal, conversationAfat, conversationsForAfat } from '../src/db/queries-afat';
 import { conversationsBetween, conversationLines, dayStats, dayTimeline, personReport, rankedPhrases, speechStats, notes } from '../src/db/queries';
 import type { Utterance } from '../src/services/transcript';
 import { recordDictionWords, weakWords } from '../src/db/diction';
-import { dayStart, groupedSentences, lineAudio, linesForQuestion, myWords, mySpeakingDays, processingStatus, sentencesOfDay, sentencesToGroup, studyCardCounts, studyCards, todos } from '../src/db/queries';
+import { dayStart, groupedSentences, lineAudio, linesForQuestion, myWords, mySpeakingDays, processingStatus, countedSentenceDays, knownSentences, sentenceDayCounted, sentencesOfDay, studyCardCounts, studyCards, todos } from '../src/db/queries';
 
 const fail = (m: string, v?: unknown) => { console.error('FAIL', m, JSON.stringify(v)); process.exit(1); };
 const u = (speaker: number, s: number, e: number, text: string): Utterance => ({ speaker, startMs: s * 1000, endMs: e * 1000, text, words: text.split(' ').length, pauseMs: 0, fillers: {}, confidence: 0.9, unclear: text.includes('Bunu') ? ['bitiririz'] : [] });
@@ -169,7 +168,12 @@ if (sc.length !== 3 || sc[2].diction !== 7 || sc[0].style !== null) fail('report
 const ht = habitTrend(3, dayStart(T));
 const todayWords = myWords(dayStart(T), dayStart(T) + 86400_000).total;
 if (ht.length !== 3 || ht[2].counts.words !== todayWords || ht[0].counts.words !== 0) fail('habit trend per day', [ht, todayWords]);
-if (missingReportDays(dayStart(T) + 3 * 86400_000).length !== 0) fail('report exists for the day I spoke');
+// Day metrics: measured from local data (with the report's scores), stored for earlier days when asked.
+const dmToday = computeDayMetrics(dayStart(T));
+if (!dmToday || dmToday.words !== todayWords || dmToday.scores.diction !== 7 || computeDayMetrics(dayStart(T) - 86400_000)) fail('day metrics', dmToday);
+const before = metricsBefore(dayStart(T) + 86400_000);
+// A finished day is stored once measured; today is measured every time, since it is still going on.
+if (before.length !== 1 || before[0].day !== dayStart(T) || !!dayMetrics(dayStart(T)) !== dayStart(T) < dayStart()) fail('earlier days measured, finished ones stored', before);
 
 // ---- Voiceprint labels: only a matched voice is me; a matched person is named; reprocess starts over ----
 const kamil = createPerson('Elif');
@@ -180,20 +184,20 @@ if (v1[0].speaker.name !== 'Elif' || !v1[1].speaker.isMe) fail('labels set me an
 addRecording('v2', 'file:///v2.ogg', T + 14_400_000, 60_000, 'device');
 ingestTranscript('v2', T + 14_400_000, [u(0, 0, 30, 'Sadece başkası konuşuyor.')], new Map([[0, 'SPEAKER_01']]));
 if (conversationLines(conversationsBetween(T + 14_300_000, T + 14_500_000)[0].id)[0].speaker.isMe) fail('unmatched single voice is not me');
-// Sentences: the same thing said two ways is corrected and counted as one group.
-addRecording('rs', 'file:///rs.ogg', T + 2 * 3600_000, 60_000, 'live');
-ingestTranscript('rs', T + 2 * 3600_000, [u(0, 0, 4, 'Hemen kontrol ediyorum bir saniye.')]);
-const toGroup = sentencesToGroup();
-if (toGroup.map((r) => r.norm).sort().join('|') !== 'bir saniye hemen bakıyorum|hemen kontrol ediyorum bir saniye') fail('sentences to group', toGroup);
-const plan = planGroups(toGroup.length, toGroup.map((_, i) => ({ i, group: 'n1', corrected: 'Bir saniye, hemen bakıyorum.', english: 'One sec, I will check.', casual: 'Hang on.' })), new Set());
-saveSentenceGroups(toGroup, plan);
-if (sentencesToGroup().length) fail('grouped sentences leave the queue');
+// Sentences: one day's answer replaces that day; a known sentence keeps its row and adds up over days.
+const D1 = dayStart(T), D2 = dayStart(T) + 86400_000;
+saveDaySentences(D1, [{ id: null, text: 'Dur, bir bakayım.', english: 'Hold on, let me check.', casual: 'One sec.', count: 4, said: ['bir bakayım hemen', 'dur bakıyorum'] }]);
+const known = knownSentences();
+if (known.length !== 1 || !sentenceDayCounted(D1) || sentenceDayCounted(D2)) fail('day counted, sentence known', known);
+saveDaySentences(D2, [{ id: known[0].id, text: 'x', english: 'ignored', casual: '', count: 3, said: ['hemen kontrol ediyorum'] }, { id: null, text: 'Hadi gidelim.', english: "Let's go.", casual: '', count: 1, said: [] }]);
 const all = groupedSentences();
-if (all.length !== 1 || all[0].count !== 4 || all[0].variants !== 2 || all[0].english !== 'One sec, I will check.') fail('one group counted together', all);
-const day = sentencesOfDay(dayStart(T));
-if (day.length !== 1 || day[0].count !== 4 || day[0].said.length !== 2 || day[0].text !== 'Bir saniye, hemen bakıyorum.') fail('day groups', day);
-setSentenceLearned(day[0].groupId!, true);
-if (!groupedSentences()[0].learned) fail('group learned');
+if (all.length !== 1 || all[0].total !== 7 || all[0].variants !== 3 || all[0].english !== 'Hold on, let me check.' || all[0].text !== 'Dur, bir bakayım.') fail('sentence summed over days', all);
+const day2 = sentencesOfDay(D2);
+if (day2.length !== 2 || day2[0].count !== 3 || day2[0].total !== 7 || day2[0].said.join() !== 'hemen kontrol ediyorum') fail('one day', day2);
+saveDaySentences(D2, [{ id: known[0].id, text: 'x', english: '', casual: '', count: 2, said: [] }]);
+if (sentencesOfDay(D2).length !== 1 || groupedSentences()[0].total !== 6 || countedSentenceDays() !== 2) fail('re-count replaces the day');
+setSentenceLearned(known[0].id, true);
+if (!groupedSentences()[0].learned) fail('sentence learned');
 
 // Swipe deck: most said first; a re-import updates the English and keeps what I learned.
 importStudyCards([{ text: 'Bir bakayım.', english: 'Let me check.', count: 5 }, { text: 'Aynen öyle.', english: 'Exactly.', count: 9 }]);
@@ -207,6 +211,6 @@ resetLearnedCards();
 if (studyCards().length !== 2) fail('reset learned');
 
 reprocessAllRecordings();
-if (conversationsBetween(0, Number.MAX_SAFE_INTEGER).length || processingStatus().files !== 8) fail('reprocess clears and queues all', processingStatus());
+if (conversationsBetween(0, Number.MAX_SAFE_INTEGER).length || processingStatus().files !== 7) fail('reprocess clears and queues all', processingStatus());
 
 console.log('store ok:', convs.length, 'conversations,', top.length, 'sentences, interruptions', rep.interruptions);

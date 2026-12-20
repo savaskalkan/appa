@@ -64,20 +64,6 @@ export function isRealSentence(norm: string): boolean {
   return ws.length >= MIN_REAL_WORDS && ws.filter((w) => !STOP.has(w) && !SLANG.has(w)).length >= 2;
 }
 
-// My real sentences in a set of lines, counted and ranked (most used first).
-export function rankSentences(texts: string[]): { norm: string; text: string; count: number }[] {
-  const counts = new Map<string, { norm: string; text: string; count: number }>();
-  for (const t of texts) {
-    for (const h of extractPhrases(t)) {
-      if (h.kind !== 'sentence' || !isRealSentence(h.norm)) continue;
-      const cur = counts.get(h.norm) ?? { norm: h.norm, text: h.text, count: 0 };
-      cur.count++;
-      counts.set(h.norm, cur);
-    }
-  }
-  return [...counts.values()].sort((a, b) => b.count - a.count || a.norm.localeCompare(b.norm));
-}
-
 export type RankedPhrase = { kind: PhraseKind; norm: string; text: string; count: number };
 
 // Drops an expression when a longer phrase containing it is said just as often (it adds nothing).

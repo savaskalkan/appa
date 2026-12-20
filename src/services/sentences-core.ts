@@ -1,43 +1,58 @@
-// The pure part of sentence grouping: which existing groups to offer Claude, and how to read its answer.
+// The pure part of counting my sentences by meaning: the day's lines for Claude and how to read its answer.
 import { normalize } from './phrases';
 
-export type SentenceGroup = { id: number; text: string };
-export type GroupAnswer = { i: number; group: string; corrected: string; english: string; casual: string };
-export type GroupPlan = {
-  created: { key: string; text: string; english: string; casual: string }[];
-  assign: { index: number; ref: { id: number } | { key: string } }[];
-};
+export type KnownSentence = { id: number; text: string };
+export type SentenceAnswer = { ref: string; text: string; english: string; casual: string; count: number; said: string[] };
+// One sentence of the day: a known sentence (id) or a new one (id null), with how often and how I said it.
+export type DaySentence = { id: number | null; text: string; english: string; casual: string; count: number; said: string[] };
 
-const STEM = 5;
-const stems = (text: string) => new Set(normalize(text).split(' ').filter((w) => w.length >= 3).map((w) => w.slice(0, STEM)));
+const MAX_SAID = 3;
 
-// Existing groups worth showing Claude for this batch: the ones sharing a word stem with it, most shared first.
-export function candidateGroups(items: { text: string }[], groups: SentenceGroup[], max = 150): SentenceGroup[] {
-  const batch = new Set(items.flatMap((i) => [...stems(i.text)]));
-  return groups
-    .map((g) => ({ g, n: [...stems(g.text)].filter((s) => batch.has(s)).length }))
-    .filter((x) => x.n > 0)
-    .sort((a, b) => b.n - a.n || b.g.id - a.g.id)
-    .slice(0, max)
-    .map((x) => x.g);
+// The day's lines in time order; a line said again is sent once with its count, so a long day fits the budget.
+export function linesForCounting(texts: string[], budget = 60_000): string {
+  const seen = new Map<string, { text: string; n: number }>();
+  for (const t of texts) {
+    const key = normalize(t);
+    if (!key) continue;
+    const cur = seen.get(key);
+    if (cur) cur.n++;
+    else seen.set(key, { text: t.trim(), n: 1 });
+  }
+  const out: string[] = [];
+  let size = 0;
+  for (const { text, n } of seen.values()) {
+    const line = n > 1 ? `${text} ×${n}` : text;
+    if (size + line.length + 1 > budget) break;
+    out.push(line);
+    size += line.length + 1;
+  }
+  return out.join('\n');
 }
 
-// Turns Claude's answer into groups to create and an assignment per sentence. A reference to a group that was
-// not offered becomes a new group; a new key's text comes from the first sentence carrying it.
-export function planGroups(count: number, answer: GroupAnswer[], offered: Set<number>): GroupPlan {
-  const plan: GroupPlan = { created: [], assign: [] };
-  const seen = new Set<number>();
+// Turns Claude's answer into one row per sentence. A known code, or the same corrected text as a known sentence,
+// reuses that sentence; the rest are new. The same sentence twice in the answer is summed.
+export function planDay(answer: SentenceAnswer[], known: KnownSentence[]): DaySentence[] {
+  const byId = new Map(known.map((k) => [k.id, k]));
+  const byText = new Map(known.map((k) => [normalize(k.text), k.id]));
+  const out = new Map<string, DaySentence>();
   for (const a of answer) {
-    if (a.i < 0 || a.i >= count || seen.has(a.i) || !a.corrected.trim()) continue;
-    seen.add(a.i);
-    const id = /^g(\d+)$/.exec(a.group.trim())?.[1];
-    if (id && offered.has(Number(id))) {
-      plan.assign.push({ index: a.i, ref: { id: Number(id) } });
+    const text = (a.text ?? '').trim();
+    const count = Math.round(Number(a.count));
+    if (!text || !(count > 0)) continue;
+    const said = (a.said ?? []).map((s) => s.trim()).filter(Boolean);
+    const ref = /^s(\d+)$/.exec((a.ref ?? '').trim());
+    const id = ref && byId.has(Number(ref[1])) ? Number(ref[1]) : (byText.get(normalize(text)) ?? null);
+    const key = id !== null ? `s${id}` : normalize(text);
+    const cur = out.get(key);
+    if (cur) {
+      cur.count += count;
+      cur.said = [...new Set([...cur.said, ...said])].slice(0, MAX_SAID);
       continue;
     }
-    const key = id ? `i${a.i}` : a.group.trim() || `i${a.i}`;
-    if (!plan.created.some((c) => c.key === key)) plan.created.push({ key, text: a.corrected.trim(), english: a.english.trim(), casual: a.casual.trim() });
-    plan.assign.push({ index: a.i, ref: { key } });
+    out.set(key, {
+      id, text: id !== null ? byId.get(id)!.text : text, english: (a.english ?? '').trim(), casual: (a.casual ?? '').trim(),
+      count, said: [...new Set(said)].slice(0, MAX_SAID),
+    });
   }
-  return plan;
+  return [...out.values()].sort((x, y) => y.count - x.count);
 }

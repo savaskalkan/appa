@@ -1,11 +1,11 @@
 // Background work, one step at a time: transcribe new recordings, enrich finished conversations,
-// correct and group my sentences, back up to the cloud. Each step is skipped when its key is missing.
-import { conversation, conversationLines, conversationsToEnrich, pendingRecordings, sentenceGroups, sentencesToGroup } from '../db/queries';
-import { ingestTranscript, saveAfat, saveAfatBetter, saveEnrichment, saveSentenceGroups, setRecordingStatus } from '../db/store';
+// keep yesterday's metrics and count its sentences by meaning, back up to the cloud. Each step is skipped when its key is missing.
+import { DAY_MS, conversation, conversationLines, conversationsToEnrich, dayStart, pendingRecordings, sentenceDayCounted } from '../db/queries';
+import { computeDayMetrics, dayMetrics, saveDayMetrics } from '../db/reports';
+import { ingestTranscript, saveAfat, saveAfatBetter, saveEnrichment, setRecordingStatus } from '../db/store';
 import { afatWithoutBetter, conversationsForAfat } from '../db/queries-afat';
 import { betterWordings, findAfat } from './afat';
-import { groupSentences } from './sentences';
-import { candidateGroups, planGroups } from './sentences-core';
+import { countDaySentences } from './sentences';
 import { analyzePendingVoiceMood } from './voicemood';
 import { JobError, identifyPending, identifyTurns } from './voiceid';
 import { hasVoiceprint, markIdentified } from '../db/store-voice';
@@ -47,7 +47,7 @@ export async function runPipeline() {
       if (secret('pyannote')) await identifyPending().catch((e) => reportError('Ses izi', e));
       await enrich();
       await analyzeAfat();
-      await groupMySentences();
+      await closeYesterday();
       if (backupConfigured()) await runBackup().catch((e) => reportError('Yedek', e));
     } while (again);
   } finally {
@@ -158,20 +158,19 @@ async function analyzeAfat() {
   }
 }
 
-// Corrects my new sentences and groups the ones that mean the same thing (with their English), in batches.
-async function groupMySentences() {
-  if (!secret('anthropic')) return;
-  for (let batch = 0; batch < 10; batch++) {
-    const rows = sentencesToGroup();
-    if (!rows.length) return;
-    try {
-      const offered = candidateGroups(rows, sentenceGroups());
-      const plan = planGroups(rows.length, await groupSentences(rows, offered), new Set(offered.map((g) => g.id)));
-      if (!plan.assign.length) return;
-      saveSentenceGroups(rows, plan);
-    } catch (e) {
-      reportError('Cümleler', e); // retried on the next run
-      return;
-    }
+// Once yesterday is fully transcribed: its metrics are kept and its sentences counted by meaning.
+// Earlier days are not filled in here; a day's sentences can be counted from its screen.
+async function closeYesterday() {
+  if (pendingRecordings().length) return;
+  const yesterday = dayStart() - DAY_MS;
+  if (!dayMetrics(yesterday)) {
+    const m = computeDayMetrics(yesterday);
+    if (m) saveDayMetrics(m);
+  }
+  if (!secret('anthropic') || sentenceDayCounted(yesterday)) return;
+  try {
+    await countDaySentences(yesterday);
+  } catch (e) {
+    reportError('Cümleler', e); // retried on the next run
   }
 }
